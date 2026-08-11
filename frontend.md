@@ -16,7 +16,8 @@ The “live intelligence layer” is expressed through visible observation times
 
 - `src/components/Shell.tsx` owns the desktop sidebar, mobile drawer, sticky workspace header, breadcrumbs, global search, data freshness, notification surface, and operator context.
 - `src/components/Analytics.tsx` provides status badges, compact KPI cards, responsive sparklines, panel headers, and source-confidence labels.
-- `src/components/MapView.tsx` provides the schematic map, functional zoom/reset controls, markers, freshness legend, and actual-versus-planned route geometry.
+- `src/components/MapView.tsx` owns the shared Leaflet lifecycle, responsive fitting, accessible vehicle markers, operational SVG layers, loading/error states, attribution, and OpenStreetMap tile connection.
+- `src/features/maps/route-fixtures.ts` owns five deterministic South African route fixtures, checkpoints, progress-derived positions, and the Durban exception deviation.
 - `src/features/dashboard/Dashboard.tsx` owns the command center and its performance, map, pulse, exception, action, and maintenance sections.
 - `src/features/fleet/FleetView.tsx` owns fleet summary metrics, search, reachable status filters, populated/empty states, and per-vehicle navigation.
 - `src/features/vehicle/VehicleDetail.tsx` owns selected-asset context, tabs, load, summary, telemetry, route confidence, timeline, events, and secondary module states.
@@ -49,7 +50,7 @@ Panels use crisp borders, restrained one-pixel separation, and modest radii. The
 - Fleet search and status filters update the collection immediately and provide a clearable empty state.
 - Every fleet row, alert, map marker, and action-queue item opens its own vehicle identifier. Vehicle details derive coherent values from the selected fixture when a dedicated API payload is not yet available.
 - Vehicle tabs expose populated analytical handoff states for telemetry, maintenance, and documents.
-- Map zoom-in, zoom-out, and reset controls are functional. Icon-only controls have accessible names.
+- Leaflet zoom controls are functional and meet the 44px touch target. Vehicle markers and custom controls have accessible names.
 - Unavailable modules and services are explicitly disabled and labelled rather than presented as deceptive inert actions.
 - Color is always paired with text, a label, or geometry. Visible focus rings support keyboard users.
 
@@ -150,4 +151,16 @@ Each new feature owns its screen and local interaction state under `src/features
 
 Vercel must rewrite non-file requests to the frontend `index.html` so refreshing `/drivers`, `/reports`, `/insights`, or `/vehicles/FP-2847` does not return a platform 404. The deployment configuration should build from the repository's `frontend` directory with `npm run build`, publish `frontend/dist`, and include a catch-all rewrite to `/index.html`. Static asset requests remain fingerprinted and should receive long-lived immutable caching; `index.html` should be revalidated. No backend URL is embedded in the module fixtures. When APIs are connected, use a deployment environment variable such as `VITE_API_BASE_URL` and keep server credentials out of the client bundle.
 
-The 11 August 2026 production verification compiled 1,814 modules successfully with `tsc -b && vite build`. The generated bundle includes self-hosted Manrope Variable and IBM Plex Mono assets and requires no runtime font CDN.
+The 11 August 2026 production verification compiled 1,817 modules successfully with `tsc -b && vite build`. The generated bundle includes Leaflet plus self-hosted Manrope Variable and IBM Plex Mono assets; only OpenStreetMap raster tiles are fetched externally at runtime.
+
+## Real map architecture and no-key boundary
+
+The dashboard, Routes module, and vehicle command workspace share the npm-installed `leaflet` engine in `src/components/MapView.tsx`. Leaflet and its control CSS are bundled by Vite; they are not loaded from a CDN. The only external browser-time map dependency is the no-key OpenStreetMap raster endpoint at `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. No Mapbox token, Google key, environment variable, runtime geocoder, or runtime directions request is used.
+
+`src/features/maps/route-fixtures.ts` is the source-owned demonstration boundary. It checks in deterministic geometry for City Deep–Durban (N3), Johannesburg–Pretoria (N1), Pretoria–Polokwane (N1), Pretoria–Mbombela (N4), and a Durban regional loop. The fixture contains trip/vehicle mappings, corridor metadata, planned distance and duration, adherence/risk, checkpoints, progress-derived positions, and an explicit exception deviation. Geometry is credible demo data, not live telemetry or a navigation instruction.
+
+The map publishes independent Leaflet SVG planned, completed/live, deviation, checkpoint, and vehicle-marker layers. Dashboard Routes/Risk/Depots controls change layer visibility. Route corridor controls filter and fit the geographic scope; mission selection focuses the selected trip. Vehicle detail fits the selected asset route and preserves planned-versus-completed context. OpenStreetMap attribution remains visible through Leaflet's attribution control.
+
+If raster tiles do not load within 11 seconds, the panel retains its surrounding operational context and shows an explicit diagnostic fallback. A network connection is required for basemap tiles, but the application shell, fixture data, tables, telemetry, and route detail remain locally bundled. Reduced-motion preferences disable map fitting animation.
+
+The public OpenStreetMap tile endpoint is for this low-traffic demonstration only and must not be treated as a production CDN. For production, retain the shared map component but use a contracted Leaflet-compatible tile provider or self-host tiles under an appropriate usage policy. Replace `route-fixtures.ts` behind a typed routes client that supplies server-owned planned geometry, telemetry positions, stops, and deviations. Keep browser-visible tile credentials domain-restricted; server-only routing/provider secrets must never enter a `VITE_` variable. Continue to preserve the tile provider's and OpenStreetMap's required attribution.
