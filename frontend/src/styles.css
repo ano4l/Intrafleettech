@@ -315,3 +315,272 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
     white-space:nowrap;
   }
 }
+
+/* Module composition hardening
+   WorkspacePanel previously inherited the centered vehicle-tab placeholder.
+   Keep that presentation isolated and let operational panels size to their data. */
+.vehicle-module-placeholder{min-height:420px;padding:52px;display:grid;place-content:center;text-align:center}
+.vehicle-module-placeholder h2{font-size:20px;margin:5px}
+.vehicle-module-placeholder>p:not(.eyebrow){max-width:550px;color:var(--muted);font-size:11px;line-height:1.7}
+.vehicle-module-placeholder dl{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);margin:18px 0}
+.vehicle-module-placeholder dl div{padding:10px;border-right:1px solid var(--line)}
+.vehicle-module-placeholder dl div:last-child{border-right:0}
+.vehicle-module-placeholder dt{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.vehicle-module-placeholder dd{font-size:10px;margin:3px 0 0;font-weight:700}
+.vehicle-module-placeholder button{justify-self:center}
+
+.module-page .module-panel{
+  display:block;
+  min-height:0;
+  padding:0;
+  place-content:initial;
+  text-align:left;
+  align-self:start;
+}
+.module-page .module-panel>.panel-head{min-height:72px;padding:15px 18px}
+.module-page .module-panel>.panel-head h2{
+  max-width:100%;
+  margin:2px 0;
+  font-size:15px;
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.module-page .module-layout,
+.module-page .module-split,
+.module-page .route-layout,
+.module-page .maintenance-board,
+.module-page .fuel-layout{align-items:start;gap:16px;margin-bottom:16px}
+.module-page .module-detail{gap:16px;align-self:start}
+.module-page .module-toolbar{min-height:48px;padding:8px 16px;overflow:visible}
+.module-page .module-table-scroll{overflow-x:visible}
+.module-page .module-table{min-width:0;width:100%;table-layout:fixed}
+.module-page .module-table th{padding:9px 10px}
+.module-page .module-table td{padding:10px;font-size:9.5px;overflow-wrap:anywhere}
+.module-page .module-table td .module-status{max-width:100%;white-space:normal;text-align:center;line-height:1.2}
+
+/* Drivers: roster-led composition with one compact, continuous action rail. */
+.module-page:has(.selected-profile) .module-layout{grid-template-columns:minmax(0,2.25fr) minmax(300px,.9fr)}
+.module-page:has(.selected-profile) .module-table th:nth-child(1){width:18%}
+.module-page:has(.selected-profile) .module-table th:nth-child(2){width:14%}
+.module-page:has(.selected-profile) .module-table th:nth-child(3){width:25%}
+.module-page:has(.selected-profile) .module-table th:nth-child(4){width:8%}
+.module-page:has(.selected-profile) .module-table th:nth-child(5){width:11%}
+.module-page:has(.selected-profile) .module-table th:nth-child(6){width:13%}
+.module-page:has(.selected-profile) .module-table th:nth-child(7){width:11%}
+.module-page:has(.selected-profile) .selected-profile{padding:16px 18px;gap:16px;align-items:center}
+.module-page:has(.selected-profile) .selected-profile dl div{padding:5px 0}
+.module-page:has(.selected-profile) .compliance-line{margin:0 16px 4px;padding:10px}
+.module-page:has(.selected-profile) .mini-bars{height:94px;padding:12px 18px 14px}
+
+/* Route control: the live map owns the upper canvas; register and mission evidence follow tightly. */
+.module-page:has(.route-network) .route-layout{grid-template-columns:minmax(0,2.35fr) minmax(280px,.8fr)}
+.module-page:has(.route-network) .network-canvas{height:410px;min-height:410px}
+.module-page:has(.route-network) .module-split{grid-template-columns:minmax(0,2.3fr) minmax(300px,.8fr)}
+.module-page:has(.route-network) .module-table th:nth-child(1){width:12%}
+.module-page:has(.route-network) .module-table th:nth-child(2){width:16%}
+.module-page:has(.route-network) .module-table th:nth-child(3){width:21%}
+.module-page:has(.route-network) .module-table th:nth-child(4){width:13%}
+.module-page:has(.route-network) .module-table th:nth-child(5){width:11%}
+.module-page:has(.route-network) .module-table th:nth-child(6){width:10%}
+.module-page:has(.route-network) .module-table th:nth-child(7){width:7%}
+.module-page:has(.route-network) .module-table th:nth-child(8){width:10%}
+.module-page:has(.route-network) .mission-timeline li{padding-bottom:15px}
+
+/* Workshop: make the planning canvas broad and intentionally shallow. */
+.module-page:has(.schedule-board) .maintenance-board{grid-template-columns:minmax(0,2.4fr) minmax(290px,.8fr)}
+.module-page:has(.schedule-board) .schedule-board{padding:0 16px 14px}
+.module-page:has(.schedule-board) .schedule-row{min-height:58px}
+.module-page:has(.schedule-board) .module-split{grid-template-columns:minmax(0,2.2fr) minmax(300px,.85fr)}
+
+/* Fuel: preserve a deliberate chart canvas while keeping context attached. */
+.module-page:has(.leaderboard) .fuel-layout{grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr)}
+.module-page:has(.leaderboard) .module-chart{height:300px;padding-bottom:44px}
+.module-page:has(.leaderboard) .module-split{grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr)}
+
+/* Analytics: bounded analysis canvas and independent, content-sized breakdowns. */
+.module-page:has(.analytics-main) .analytics-main{margin-bottom:16px}
+.module-page:has(.analytics-main) .analytics-main .module-chart{height:300px}
+.module-page:has(.analytics-main) .analytics-breakdowns{gap:16px;margin-bottom:16px;align-items:start}
+
+/* Reports: 70/30 catalog workflow and safe rail typography. */
+.module-page:has(.report-spec) .module-layout{grid-template-columns:minmax(0,2.25fr) minmax(310px,.9fr)}
+.module-page:has(.report-spec) .module-table th:nth-child(1){width:23%}
+.module-page:has(.report-spec) .module-table th:nth-child(2){width:14%}
+.module-page:has(.report-spec) .module-table th:nth-child(3){width:14%}
+.module-page:has(.report-spec) .module-table th:nth-child(4){width:14%}
+.module-page:has(.report-spec) .module-table th:nth-child(5){width:10%}
+.module-page:has(.report-spec) .module-table th:nth-child(6){width:14%}
+.module-page:has(.report-spec) .module-table th:nth-child(7){width:11%}
+.module-page:has(.report-spec) .report-spec{padding:6px 16px 8px}
+.module-page:has(.report-spec) .report-spec{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  margin:0;
+  border:0;
+}
+.module-page:has(.report-spec) .report-spec div{
+  display:block;
+  min-width:0;
+  padding:10px 8px;
+  border-right:1px solid var(--line-soft);
+}
+.module-page:has(.report-spec) .report-spec div:nth-child(even){border-right:0}
+.module-page:has(.report-spec) .report-spec div:last-child{grid-column:1/-1;border-right:0}
+.module-page:has(.report-spec) .report-spec dd{min-width:0;overflow-wrap:anywhere}
+.module-page:has(.report-spec) .runs-panel{margin-top:0}
+
+/* Insights: queue starts at the header and the evidence reads as one continuous workflow. */
+.module-page:has(.insight-workspace) .insights-layout{grid-template-columns:minmax(300px,.86fr) minmax(0,2fr);gap:16px;align-items:start}
+.module-page:has(.insight-workspace) .insight-queue{grid-row:span 2}
+.module-page:has(.insight-workspace) .insight-decision{margin:14px 16px}
+.module-page:has(.insight-workspace) .what-changed,
+.module-page:has(.insight-workspace) .decision-recommendation{margin-left:16px;margin-right:16px}
+.module-page:has(.insight-workspace) .signal-evidence{padding:0 16px}
+
+@media(max-width:1200px){
+  .module-page .module-table-scroll{overflow-x:auto}
+  .module-page .module-table{min-width:820px;table-layout:auto}
+  .module-page:has(.selected-profile) .module-layout,
+  .module-page:has(.route-network) .route-layout,
+  .module-page:has(.route-network) .module-split,
+  .module-page:has(.schedule-board) .maintenance-board,
+  .module-page:has(.schedule-board) .module-split,
+  .module-page:has(.leaderboard) .fuel-layout,
+  .module-page:has(.leaderboard) .module-split,
+  .module-page:has(.report-spec) .module-layout{grid-template-columns:minmax(0,1.7fr) minmax(280px,.8fr)}
+}
+
+@media(max-width:1000px){
+  .module-page:has(.selected-profile) .module-layout,
+  .module-page:has(.route-network) .route-layout,
+  .module-page:has(.route-network) .module-split,
+  .module-page:has(.schedule-board) .maintenance-board,
+  .module-page:has(.schedule-board) .module-split,
+  .module-page:has(.leaderboard) .fuel-layout,
+  .module-page:has(.leaderboard) .module-split,
+  .module-page:has(.report-spec) .module-layout{grid-template-columns:1fr}
+  .module-page:has(.insight-workspace) .insights-layout{grid-template-columns:1fr}
+  .module-page:has(.insight-workspace) .insight-queue{grid-row:auto}
+  .module-page:has(.route-network) .network-canvas{height:380px;min-height:380px}
+}
+
+@media(max-width:700px){
+  .module-page .module-panel>.panel-head{padding:14px;min-height:0}
+  .module-page .module-toolbar{padding:8px 12px;overflow-x:auto}
+  .module-page .module-table{min-width:720px}
+  .module-page:has(.route-network) .network-canvas{height:340px;min-height:340px}
+  .module-page:has(.schedule-board) .schedule-board:after{
+    content:"Swipe to inspect the full 7-day plan →";
+    display:block;
+    position:sticky;
+    left:0;
+    width:max-content;
+    padding-top:9px;
+    color:var(--muted);
+    font-size:9px;
+  }
+  .module-page:has(.selected-profile) .selected-profile{align-items:flex-start}
+  .module-page:has(.insight-workspace) .insight-decision{grid-template-columns:1fr;margin:12px}
+  .module-page:has(.insight-workspace) .insight-decision>div{border-right:0;border-bottom:1px solid var(--line)}
+  .module-page:has(.insight-workspace) .what-changed,
+  .module-page:has(.insight-workspace) .decision-recommendation{margin-left:12px;margin-right:12px}
+  .module-page:has(.report-spec) .report-spec{grid-template-columns:1fr}
+  .module-page:has(.report-spec) .report-spec div,
+  .module-page:has(.report-spec) .report-spec div:nth-child(even){grid-column:auto;border-right:0}
+}
+
+/* Responsive refinement after required-width QA. */
+.module-page:has(.insight-workspace) .insight-queue>.panel-head{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  gap:10px;
+}
+.module-page:has(.insight-workspace) .insight-queue>.panel-head>div:first-child{min-width:0}
+.module-page:has(.insight-workspace) .insight-queue>.panel-head>.range{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  width:100%;
+  min-width:0;
+}
+.module-page:has(.insight-workspace) .insight-queue>.panel-head>.range button{
+  min-width:0;
+  padding-inline:7px;
+}
+
+/* The driver facts are a vertical rail, not three fixed columns. This keeps
+   long routes and registration values inside the selected-driver panel. */
+.module-page:has(.selected-profile) .selected-profile{
+  display:grid;
+  grid-template-columns:82px minmax(0,1fr);
+}
+.module-page:has(.selected-profile) .score-ring{width:82px;height:82px;flex-basis:82px}
+.module-page:has(.selected-profile) .score-ring:after{inset:9px}
+.module-page:has(.selected-profile) .score-ring b{top:23px}
+.module-page:has(.selected-profile) .score-ring small{top:47px}
+.module-page:has(.selected-profile) .selected-profile dl{
+  display:block;
+  min-width:0;
+  border:0;
+}
+.module-page:has(.selected-profile) .selected-profile dd{overflow-wrap:anywhere}
+
+/* The 7-day board fits a 1440 desktop panel. Horizontal inspection is only
+   introduced once the workspace genuinely reaches tablet width. */
+.module-page:has(.schedule-board) .schedule-days,
+.module-page:has(.schedule-board) .schedule-row{min-width:0}
+.module-page:has(.schedule-board) .schedule-days{
+  width:calc(100% - 100px);
+}
+
+/* Guard the compact report catalog against sub-pixel table expansion. */
+.module-page:has(.report-spec) .module-table-scroll{max-width:100%;overflow-x:hidden}
+.module-page:has(.report-spec) .module-table{width:calc(100% - 10px);max-width:calc(100% - 10px)}
+.module-page:has(.report-spec) .module-table td,
+.module-page:has(.report-spec) .module-table th{padding-left:8px;padding-right:8px}
+
+@media(max-width:1100px){
+  .module-page:has(.selected-profile) .module-detail{grid-template-columns:1fr}
+}
+
+@media(max-width:1000px){
+  /* Reliable touch geometry, with compact typography retained inside. */
+  .icon-button,.menu,.close{width:44px;height:44px;min-width:44px;min-height:44px}
+  .command-tools select,.refresh-button,.filter-trigger,.sort-button{height:44px;min-height:44px}
+  .range button,.filters button{min-height:44px;padding-top:8px;padding-bottom:8px}
+  .primary,.secondary-button,.text-button{min-height:44px}
+  .module-search{height:44px}
+  .app nav button{height:44px}
+  .corridor-list button{min-height:44px}
+  .findings-queue button,.action-list button{min-height:44px}
+
+  .module-page:has(.schedule-board) .schedule-board{position:relative}
+  .module-page:has(.schedule-board) .schedule-days{
+    width:660px;
+    min-width:660px;
+  }
+  .module-page:has(.schedule-board) .schedule-row{
+    width:760px;
+    min-width:760px;
+  }
+  .module-page:has(.schedule-board) .schedule-board:after{
+    content:"Swipe to inspect the full 7-day plan →";
+    display:block;
+    position:sticky;
+    left:0;
+    width:max-content;
+    padding-top:9px;
+    color:var(--muted);
+    font-size:9px;
+  }
+
+  .module-page:has(.report-spec) .module-table-scroll{overflow-x:auto}
+  .module-page:has(.report-spec) .module-table{width:100%;max-width:none}
+}
+
+@media(max-width:700px){
+  .module-page:has(.selected-profile) .selected-profile{grid-template-columns:76px minmax(0,1fr);gap:12px}
+  .module-page:has(.selected-profile) .score-ring{width:76px;height:76px;flex-basis:76px}
+  .module-page:has(.selected-profile) .score-ring b{top:20px}
+  .module-page:has(.selected-profile) .score-ring small{top:44px}
+}
