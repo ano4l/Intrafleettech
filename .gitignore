@@ -1,0 +1,15 @@
+.idea/
+.vscode/
+.DS_Store
+*.iml
+
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+*.log
+.env
+.env.*
+!.env.example
