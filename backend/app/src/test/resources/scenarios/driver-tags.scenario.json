@@ -1,0 +1,7 @@
+{
+  "description" : "Tag A at ignition on, tag B after a stop half-way, on a vehicle that requires a tag: one trip, attributed to the last tag; both tags are unknown to the client, so each raises an unknown-tag event; no missing-tag event.",
+  "model" : "FMC150",
+  "vehicle" : {
+    "requiresDriverTag" : true
+  }
+}

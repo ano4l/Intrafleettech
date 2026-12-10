@@ -1,0 +1,43 @@
+{
+  "trips" : [ {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:00:05Z",
+    "endTime" : "2026-11-02T04:09:45Z",
+    "startLat" : -17.8292,
+    "startLon" : 31.0522,
+    "endLat" : -17.8938733,
+    "endLon" : 31.142997,
+    "distanceM" : 12001,
+    "distanceSource" : "ODOMETER",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 5,
+    "status" : "CLOSED"
+  }, {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:19:55Z",
+    "endTime" : "2026-11-02T04:29:35Z",
+    "startLat" : -17.8938733,
+    "startLon" : 31.142997,
+    "endLat" : -17.9585467,
+    "endLon" : 31.233794,
+    "distanceM" : 12000,
+    "distanceSource" : "ODOMETER",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 5,
+    "status" : "CLOSED"
+  }, {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:39:45Z",
+    "endTime" : "2026-11-02T04:49:25Z",
+    "startLat" : -17.9585467,
+    "startLon" : 31.233794,
+    "endLat" : -18.0232403,
+    "endLon" : 31.3245978,
+    "distanceM" : 12002,
+    "distanceSource" : "ODOMETER",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 5,
+    "status" : "CLOSED"
+  } ],
+  "events" : [ ]
+}

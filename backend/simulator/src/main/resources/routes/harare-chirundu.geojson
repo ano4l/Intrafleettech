@@ -1,0 +1,26 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "harare-chirundu", "via": ["Harare", "Chinhoyi", "Karoi", "Makuti", "Chirundu"], "note": "Approximate demo geometry through main towns; not road-accurate."},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [31.0522, -17.8292],
+          [30.7681, -17.6750],
+          [30.4841, -17.5209],
+          [30.2000, -17.3667],
+          [30.0308, -17.1811],
+          [29.8617, -16.9955],
+          [29.6925, -16.8099],
+          [29.5417, -16.6399],
+          [29.3908, -16.4700],
+          [29.2400, -16.3000],
+          [29.0450, -16.1667],
+          [28.8500, -16.0333]
+        ]
+      }
+    }
+  ]
+}

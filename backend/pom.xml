@@ -11,43 +11,66 @@
         <relativePath/>
     </parent>
 
-    <groupId>za.co.fourthpillar</groupId>
-    <artifactId>fleet-platform</artifactId>
+    <groupId>com.intrafleettech</groupId>
+    <artifactId>intrafleettech-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <name>Fourth Pillar Fleet Platform</name>
-    <description>Fleet intelligence API scaffold</description>
+    <packaging>pom</packaging>
+    <name>Intrafleettech</name>
+    <description>Fleet tracking platform for Teltonika trackers</description>
+
+    <modules>
+        <module>codec</module>
+        <module>simulator</module>
+        <module>app</module>
+    </modules>
 
     <properties>
         <java.version>21</java.version>
+        <bouncycastle.version>1.80</bouncycastle.version>
+        <!-- 1.21.4 speaks Docker API 1.44+, required by Docker Engine 29 (Spring Boot 3.5.4 pins 1.21.3) -->
+        <testcontainers.version>1.21.4</testcontainers.version>
+        <ift.test.excluded>soak</ift.test.excluded>
+        <!-- Container images used by integration tests and the dev stack. Keep in step with deploy/. -->
+        <ift.image.postgres>timescale/timescaledb:2.32.2-pg17</ift.image.postgres>
+        <ift.image.traccar>traccar/traccar:6.18.1-debian</ift.image.traccar>
     </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.intrafleettech</groupId>
+                <artifactId>codec</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.intrafleettech</groupId>
+                <artifactId>simulator</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <build>
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-        </plugins>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <!-- Long-running soak tests run only when asked: mvn verify -pl app -am -Dgroups=soak -Dift.test.excluded=none -->
+                        <excludedGroups>${ift.test.excluded}</excludedGroups>
+                        <systemPropertyVariables>
+                            <ift.image.postgres>${ift.image.postgres}</ift.image.postgres>
+                            <ift.image.traccar>${ift.image.traccar}</ift.image.traccar>
+                        </systemPropertyVariables>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
     </build>
 </project>
-

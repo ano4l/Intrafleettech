@@ -1,0 +1,4 @@
+{
+  "description" : "The ignition reading drops for one record (30 s) at speed and returns: still one trip.",
+  "model" : "FMC920"
+}

@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<!--
+  Traccar used as a headless gateway (progress.md decision D1, Appendix C).
+  Secrets are NOT in this file: with config.useEnvironmentVariables enabled, environment variables override keys
+  (key upper-cased, dots replaced by underscores), e.g. DATABASE_PASSWORD, FORWARD_HEADER, FORWARD_URL.
+-->
+<properties>
+    <entry key='config.default'>./conf/default.xml</entry>
+    <entry key='config.useEnvironmentVariables'>true</entry>
+
+    <entry key='database.driver'>org.postgresql.Driver</entry>
+    <entry key='database.url'>jdbc:postgresql://postgres:5432/traccar</entry>
+    <entry key='database.user'>traccar</entry>
+    <entry key='database.password'>set-by-environment</entry>
+    <!-- Refuse trackers that are not registered through the Intrafleettech device registry. -->
+    <entry key='database.registerUnknown'>false</entry>
+    <!-- Acknowledge a tracker's packet only after its positions are stored. Without this, Traccar acknowledges on
+         receipt, the tracker deletes the records, and everything still queued inside Traccar is lost on a restart
+         or crash (found by TraccarGatewayTest.traccarRestartedMidStream, Traccar 6.18.1). -->
+    <entry key='server.delayAcknowledgement'>true</entry>
+    <!-- Traccar stores each tracker's positions one at a time, each waiting for the next batch flush, so this
+         interval caps one tracker at 1000/interval positions per second (default 100 ms = 10/s: a 10,000-record
+         backlog would take 17 minutes and a 50-record packet 5 s to acknowledge). -->
+    <entry key='database.positionBatchInterval'>20</entry>
+
+    <!-- Must stay false. When true, Traccar copies the WHOLE packet's hex into every position's attributes; a packet
+         with many records (a backlog flush) then exceeds Traccar's varchar(4000) attributes column, and because
+         Traccar writes positions in batches the whole batch is lost, not just that row (found by the soak test,
+         Traccar 6.18.1). Our ingest_raw keeps the forwarded payload instead. -->
+    <entry key='database.saveOriginal'>false</entry>
+
+    <!-- Only the Teltonika protocol listens (port 5027). -->
+    <entry key='protocols.enable'>teltonika</entry>
+    <entry key='server.timeout'>3900</entry>
+
+    <!-- Feeder A: push every decoded position to the app. The URL and shared-secret header come from the environment. -->
+    <entry key='forward.type'>json</entry>
+    <entry key='forward.url'>set-by-environment</entry>
+    <entry key='forward.header'>set-by-environment</entry>
+    <entry key='forward.retry.enable'>true</entry>
+    <entry key='forward.retry.delay'>1000</entry>
+    <!-- 1 s doubling 14 times: about 4.5 hours of retries before a position is given up (the tailer still recovers it). -->
+    <entry key='forward.retry.count'>14</entry>
+    <entry key='forward.retry.limit'>20000</entry>
+
+    <!-- Nothing is filtered or looked up here: the app de-duplicates, quarantines and geocodes. -->
+    <entry key='filter.enable'>false</entry>
+    <entry key='geocoder.enable'>false</entry>
+</properties>

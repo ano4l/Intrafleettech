@@ -1,0 +1,4 @@
+{
+  "description" : "Harare to Mutare with a 30-minute stop half-way, engine running: one trip, the stop counted as idling, distance from the vehicle's own mileage (CAN). The ignition never goes off, so the trip is still open at the last record.",
+  "model" : "FMC150"
+}

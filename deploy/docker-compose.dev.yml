@@ -1,0 +1,81 @@
+# Local development stack.
+#   deploy/new-env.ps1 -AdminEmail you@your-domain   (or new-env.sh; writes deploy/.env with random secrets)
+#   docker compose -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d
+# Run the app from the backend folder (see README), or add "--profile app" to run it in a container too.
+name: intrafleettech-dev
+
+services:
+  postgres:
+    image: timescale/timescaledb:2.32.2-pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+      TIMESCALEDB_TELEMETRY: "off"
+      IFT_OWNER_PASSWORD: ${IFT_OWNER_PASSWORD:?}
+      IFT_APP_PASSWORD: ${IFT_APP_PASSWORD:?}
+      IFT_SYSTEM_PASSWORD: ${IFT_SYSTEM_PASSWORD:?}
+      TRACCAR_DB_PASSWORD: ${TRACCAR_DB_PASSWORD:?}
+      IFT_TRACCAR_READER_PASSWORD: ${IFT_TRACCAR_READER_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb/010-ift.sh:/docker-entrypoint-initdb.d/010-ift.sh:ro
+    ports:
+      - "127.0.0.1:${IFT_PG_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ift"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  traccar:
+    image: traccar/traccar:6.18.1-debian
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_PASSWORD: ${TRACCAR_DB_PASSWORD:?}
+      # Traccar writes its timestamps in the JVM's time zone and the application reads them as UTC.
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+      # host.docker.internal reaches an app started on the host; use http://app:8080/... with --profile app.
+      FORWARD_URL: ${TRACCAR_FORWARD_URL:-http://host.docker.internal:8080/internal/ingest/traccar/positions}
+      FORWARD_HEADER: "X-Ingest-Secret: ${IFT_INGEST_SECRET:?}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      - traccar-logs:/opt/traccar/logs
+    ports:
+      - "5027:5027"
+      - "127.0.0.1:8082:8082"
+
+  app:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      dockerfile: app/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Only what the application uses: it never gets the database superuser's or Traccar's own password.
+    environment:
+      IFT_DB_URL: jdbc:postgresql://postgres:5432/ift
+      TRACCAR_DB_URL: jdbc:postgresql://postgres:5432/traccar
+      TRACCAR_API_URL: http://traccar:8082
+      IFT_OWNER_PASSWORD: ${IFT_OWNER_PASSWORD:?}
+      IFT_APP_PASSWORD: ${IFT_APP_PASSWORD:?}
+      IFT_SYSTEM_PASSWORD: ${IFT_SYSTEM_PASSWORD:?}
+      IFT_TRACCAR_READER_PASSWORD: ${IFT_TRACCAR_READER_PASSWORD:?}
+      IFT_INGEST_SECRET: ${IFT_INGEST_SECRET:?}
+      IFT_JWT_SECRET: ${IFT_JWT_SECRET:?}
+      IFT_ADMIN_EMAIL: ${IFT_ADMIN_EMAIL:?}
+      IFT_ADMIN_PASSWORD: ${IFT_ADMIN_PASSWORD:?}
+      TRACCAR_ADMIN_EMAIL: ${TRACCAR_ADMIN_EMAIL:?}
+      TRACCAR_ADMIN_PASSWORD: ${TRACCAR_ADMIN_PASSWORD:?}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${IFT_APP_PORT:-8080}:8080"
+
+volumes:
+  pgdata:
+  traccar-logs:

@@ -1,0 +1,39 @@
+{
+  "trips" : [ {
+    "driverTag" : "010000001A2B3C02",
+    "startTime" : "2026-11-02T04:00:10Z",
+    "endTime" : "2026-11-02T06:46:35Z",
+    "startLat" : -17.8292,
+    "startLon" : 31.0522,
+    "endLat" : -18.9707,
+    "endLon" : 32.6709,
+    "distanceM" : 213236,
+    "distanceSource" : "CAN",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 315,
+    "status" : "CLOSED"
+  } ],
+  "events" : [ {
+    "type" : "UNKNOWN_TAG",
+    "driverTag" : "010000001A2B3C01",
+    "startTime" : "2026-11-02T04:00:00Z",
+    "endTime" : "2026-11-02T04:00:00Z",
+    "lat" : -17.8292,
+    "lon" : 31.0522,
+    "payload" : {
+      "tag" : "010000001A2B3C01"
+    },
+    "mergedInto" : null
+  }, {
+    "type" : "UNKNOWN_TAG",
+    "driverTag" : "010000001A2B3C02",
+    "startTime" : "2026-11-02T05:25:50Z",
+    "endTime" : "2026-11-02T05:25:50Z",
+    "lat" : -18.3789033,
+    "lon" : 31.8777538,
+    "payload" : {
+      "tag" : "010000001A2B3C02"
+    },
+    "mergedInto" : null
+  } ]
+}

@@ -1,0 +1,7 @@
+{
+  "description" : "Three short trips without a tag on a vehicle that requires one: a missing-tag event for each.",
+  "model" : "FMC150",
+  "vehicle" : {
+    "requiresDriverTag" : true
+  }
+}

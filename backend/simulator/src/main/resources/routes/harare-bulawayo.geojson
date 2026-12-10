@@ -1,0 +1,28 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "harare-bulawayo", "via": ["Harare", "Chegutu", "Kadoma", "Kwekwe", "Gweru", "Bulawayo"], "note": "Approximate demo geometry through main towns; not road-accurate."},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [31.0522, -17.8292],
+          [30.7481, -17.9295],
+          [30.4441, -18.0297],
+          [30.1400, -18.1300],
+          [29.9167, -18.3500],
+          [29.8658, -18.6391],
+          [29.8149, -18.9281],
+          [29.8158, -19.1891],
+          [29.8167, -19.4500],
+          [29.5700, -19.5900],
+          [29.3233, -19.7300],
+          [29.0767, -19.8700],
+          [28.8300, -20.0100],
+          [28.5833, -20.1500]
+        ]
+      }
+    }
+  ]
+}

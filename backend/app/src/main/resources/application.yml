@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: intrafleettech
+  threads:
+    virtual:
+      enabled: true
+  flyway:
+    # Migrations run as the schema owner; the application itself never connects as the owner.
+    url: ${IFT_DB_URL:jdbc:postgresql://localhost:5432/ift}
+    user: ift_owner
+    password: ${IFT_OWNER_PASSWORD:}
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  # X-Forwarded-For is believed only when the connection comes from a private address (the reverse proxy on the
+  # container network). With "framework" any client could name its own address and escape the login limits.
+  forward-headers-strategy: native
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ift:
+  db:
+    url: ${IFT_DB_URL:jdbc:postgresql://localhost:5432/ift}
+    app-password: ${IFT_APP_PASSWORD:}
+    system-password: ${IFT_SYSTEM_PASSWORD:}
+  traccar:
+    db-url: ${TRACCAR_DB_URL:jdbc:postgresql://localhost:5432/traccar}
+    db-password: ${IFT_TRACCAR_READER_PASSWORD:}
+    api-url: ${TRACCAR_API_URL:http://localhost:8082}
+    api-email: ${TRACCAR_ADMIN_EMAIL:}
+    api-password: ${TRACCAR_ADMIN_PASSWORD:}
+  ingest:
+    shared-secret: ${IFT_INGEST_SECRET:}
+    # Forwarded positions written at once (system pool has 10 connections); extra calls get 503 and Traccar retries.
+    forward-concurrency: 6
+    tailer:
+      enabled: true
+      interval: 30s
+      # Only rows older than this are reconciled, so Feeder A has had time to deliver them first.
+      lag: 60s
+      # Rows Traccar commits out of id order are caught by re-reading this many ids behind the cursor.
+      overlap: 1000
+      batch-size: 1000
+  gateway:
+    sync-interval: 5m
+  processing:
+    enabled: true
+    # How often trackers with new positions are processed, and how often every tracker is checked for work that
+    # was missed (a restart between storing and processing).
+    interval: 1s
+    sweep-interval: 60s
+    # Late positions (a backlog after a coverage gap) rewind a tracker only once it has been quiet this long.
+    rewind-quiet: 30s
+    # Twice the parked reporting interval (3,600 s) plus the send interval (120 s), progress.md P3-2.
+    offline-after: 7320s
+    offline-check-interval: 60s
+    workers: 2
+    checkpoint-every: 1h
+    page-size: 5000
+  auth:
+    jwt-secret: ${IFT_JWT_SECRET:}
+    access-token-ttl: 15m
+    # A session ends after 30 days without use, and after 90 days in any case.
+    refresh-token-ttl: 30d
+    session-ttl: 90d
+    # Wrong passwords from one address before that address is refused for the account, and from all addresses
+    # together before the account itself is locked. Both last for "lockout".
+    max-failed-logins: 5
+    account-lock-failures: 50
+    lockout: 15m
+    login-attempts-per-minute: 10
+  bootstrap:
+    admin-email: ${IFT_ADMIN_EMAIL:}
+    admin-password: ${IFT_ADMIN_PASSWORD:}
+  cors:
+    allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173}

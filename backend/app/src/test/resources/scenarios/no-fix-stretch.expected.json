@@ -1,0 +1,17 @@
+{
+  "trips" : [ {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:00:05Z",
+    "endTime" : "2026-11-02T06:40:10Z",
+    "startLat" : -17.8292,
+    "startLon" : 31.0522,
+    "endLat" : -18.9707,
+    "endLon" : 32.6709,
+    "distanceM" : 213230,
+    "distanceSource" : "ODOMETER",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 0,
+    "status" : "OPEN"
+  } ],
+  "events" : [ ]
+}

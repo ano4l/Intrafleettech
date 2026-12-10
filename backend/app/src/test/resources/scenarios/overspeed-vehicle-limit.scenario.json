@@ -1,0 +1,7 @@
+{
+  "description" : "A vehicle limited to 70 km/h cruising at about 80: overspeed against the vehicle's limit, ended by the fuel stop. The tracker, set to 100, reports nothing.",
+  "model" : "FMC920",
+  "vehicle" : {
+    "speedLimitKmh" : 70
+  }
+}

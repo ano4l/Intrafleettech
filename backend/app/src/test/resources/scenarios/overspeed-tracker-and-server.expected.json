@@ -1,0 +1,51 @@
+{
+  "trips" : [ {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:00:05Z",
+    "endTime" : "2026-11-02T06:39:45Z",
+    "startLat" : -17.8292,
+    "startLon" : 31.0522,
+    "endLat" : -18.9707,
+    "endLon" : 32.6709,
+    "distanceM" : 213225,
+    "distanceSource" : "CAN",
+    "maxSpeedKmh" : 125.0,
+    "idleS" : 5,
+    "status" : "CLOSED"
+  } ],
+  "events" : [ {
+    "type" : "DEVICE_OVERSPEED",
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:54:05Z",
+    "endTime" : "2026-11-02T04:56:05Z",
+    "lat" : -18.2145724,
+    "lon" : 31.6011401,
+    "payload" : {
+      "durationS" : 120,
+      "endSpeedKmh" : 83.0,
+      "startSpeedKmh" : 117.0
+    },
+    "mergedInto" : "2026-11-02T04:54:05Z"
+  }, {
+    "type" : "OVERSPEED",
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:54:05Z",
+    "endTime" : "2026-11-02T04:56:05Z",
+    "lat" : -18.2145724,
+    "lon" : 31.6011401,
+    "payload" : {
+      "endLat" : -18.2325055,
+      "endLon" : 31.631306,
+      "limitKmh" : 100,
+      "durationS" : 120,
+      "maxSpeedKmh" : 125.0,
+      "deviceReported" : {
+        "endTime" : "2026-11-02T04:56:05Z",
+        "startTime" : "2026-11-02T04:54:05Z",
+        "endSpeedKmh" : 83.0,
+        "startSpeedKmh" : 117.0
+      }
+    },
+    "mergedInto" : null
+  } ]
+}

@@ -1,0 +1,4 @@
+{
+  "description" : "Coverage is lost for forty minutes in the middle of a trip; the tracker stores the records and sends them, newest first, once it is back. The trip and the overspeed inside the lost stretch come out as if nothing had happened.",
+  "model" : "FMC150"
+}

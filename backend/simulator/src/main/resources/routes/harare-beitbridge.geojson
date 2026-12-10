@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "harare-beitbridge", "via": ["Harare", "Chivhu", "Masvingo", "Ngundu", "Rutenga", "Beitbridge"], "note": "Approximate demo geometry through main towns; not road-accurate."},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [31.0522, -17.8292],
+          [31.0122, -18.1272],
+          [30.9722, -18.4252],
+          [30.9322, -18.7231],
+          [30.8922, -19.0211],
+          [30.8773, -19.2844],
+          [30.8625, -19.5478],
+          [30.8476, -19.8111],
+          [30.8328, -20.0744],
+          [30.7814, -20.2522],
+          [30.7300, -20.4300],
+          [30.7300, -20.6967],
+          [30.7300, -20.9633],
+          [30.7300, -21.2300],
+          [30.5475, -21.4767],
+          [30.3650, -21.7233],
+          [30.1825, -21.9700],
+          [30.0000, -22.2167]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "description" : "Between two trips the tracker is unplugged from the vehicle's supply for ten minutes (AVL 252): one event from the unplugging to the plugging back.",
+  "model" : "FMC920"
+}

@@ -1,0 +1,53 @@
+{
+  "trips" : [ {
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:00:05Z",
+    "endTime" : "2026-11-02T06:39:45Z",
+    "startLat" : -17.8292,
+    "startLon" : 31.0522,
+    "endLat" : -18.9707,
+    "endLon" : 32.6709,
+    "distanceM" : 213235,
+    "distanceSource" : "CAN",
+    "maxSpeedKmh" : 84.0,
+    "idleS" : 5,
+    "status" : "CLOSED"
+  } ],
+  "events" : [ {
+    "type" : "HARSH_ACCELERATION",
+    "driverTag" : null,
+    "startTime" : "2026-11-02T04:40:35Z",
+    "endTime" : "2026-11-02T04:40:35Z",
+    "lat" : -18.120148,
+    "lon" : 31.4605189,
+    "payload" : {
+      "value" : 46.0,
+      "speedKmh" : 77.0
+    },
+    "mergedInto" : null
+  }, {
+    "type" : "HARSH_BRAKING",
+    "driverTag" : null,
+    "startTime" : "2026-11-02T05:20:35Z",
+    "endTime" : "2026-11-02T05:20:35Z",
+    "lat" : -18.3833215,
+    "lon" : 31.8851962,
+    "payload" : {
+      "value" : 41.0,
+      "speedKmh" : 83.0
+    },
+    "mergedInto" : null
+  }, {
+    "type" : "HARSH_CORNERING",
+    "driverTag" : null,
+    "startTime" : "2026-11-02T06:00:35Z",
+    "endTime" : "2026-11-02T06:00:35Z",
+    "lat" : -18.6639645,
+    "lon" : 32.2951845,
+    "payload" : {
+      "value" : 53.0,
+      "speedKmh" : 77.0
+    },
+    "mergedInto" : null
+  } ]
+}

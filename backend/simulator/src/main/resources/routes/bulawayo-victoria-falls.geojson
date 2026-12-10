@@ -1,0 +1,28 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "bulawayo-victoria-falls", "via": ["Bulawayo", "Lupane", "Hwange", "Victoria Falls"], "note": "Approximate demo geometry through main towns; not road-accurate."},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [28.5833, -20.1500],
+          [28.4266, -19.9060],
+          [28.2700, -19.6620],
+          [28.1133, -19.4180],
+          [27.9567, -19.1740],
+          [27.8000, -18.9300],
+          [27.5398, -18.8169],
+          [27.2795, -18.7038],
+          [27.0193, -18.5908],
+          [26.7590, -18.4777],
+          [26.4988, -18.3646],
+          [26.2849, -18.2178],
+          [26.0711, -18.0711],
+          [25.8572, -17.9243]
+        ]
+      }
+    }
+  ]
+}

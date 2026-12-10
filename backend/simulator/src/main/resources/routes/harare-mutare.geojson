@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "harare-mutare", "via": ["Harare", "Marondera", "Rusape", "Mutare"], "note": "Approximate demo geometry through main towns; not road-accurate."},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [31.0522, -17.8292],
+          [31.3021, -18.0072],
+          [31.5519, -18.1853],
+          [31.7440, -18.2995],
+          [31.9362, -18.4136],
+          [32.1283, -18.5278],
+          [32.3092, -18.6754],
+          [32.4900, -18.8231],
+          [32.6709, -18.9707]
+        ]
+      }
+    }
+  ]
+}

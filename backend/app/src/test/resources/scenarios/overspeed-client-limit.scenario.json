@@ -1,0 +1,7 @@
+{
+  "description" : "The client's default limit is 110 km/h: the burst at about 120 is still an overspeed, against 110.",
+  "model" : "FMC920",
+  "clientSettings" : {
+    "defaultSpeedLimitKmh" : 110
+  }
+}

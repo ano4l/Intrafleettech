@@ -1,0 +1,4 @@
+{
+  "description" : "A two-minute burst at about 120 km/h, reported by the tracker (AVL 255) and seen in the speeds: one overspeed event that carries the tracker's report; the tracker's own row is kept, marked as merged.",
+  "model" : "FMC150"
+}

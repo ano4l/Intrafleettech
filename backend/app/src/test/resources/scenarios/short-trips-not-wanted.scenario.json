@@ -1,0 +1,7 @@
+{
+  "description" : "A client that does not want trips under 15 km: the three 12 km trips are not recorded.",
+  "model" : "FMC920",
+  "clientSettings" : {
+    "tripMinDistanceM" : 15000
+  }
+}
