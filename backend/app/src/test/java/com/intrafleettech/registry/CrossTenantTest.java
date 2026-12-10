@@ -1,5 +1,6 @@
 package com.intrafleettech.registry;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.intrafleettech.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,11 @@ class CrossTenantTest extends IntegrationTest {
             "GET /api/v1/devices", "GET /api/v1/devices/{id}",
             "GET /api/v1/vehicles/{vehicleId}/trips", "GET /api/v1/vehicles/{vehicleId}/telemetry",
             "GET /api/v1/events", "GET /api/v1/events/{id}", "POST /api/v1/events/{id}/acknowledge",
+            "GET /api/v1/fleet/summary", "GET /api/v1/fleet/vehicles", "GET /api/v1/fleet/vehicles/{id}",
+            "GET /api/v1/vehicles/{vehicleId}/positions", "GET /api/v1/trips", "GET /api/v1/trips/{id}",
+            "GET /api/v1/stream/positions", // FleetApiTest.theLiveStreamCarriesOnlyTheClientsOwnVehicles
+            "GET /api/v1/platform/tenants/{id}/users", "GET /api/v1/platform/tenants/{id}/vehicles",
+            "POST /api/v1/platform/tenants/{id}/vehicles", "GET /api/v1/platform/devices/{id}/diagnostics",
             "GET /api/v1/platform/tenants", "POST /api/v1/platform/tenants", "GET /api/v1/platform/tenants/{id}",
             "PUT /api/v1/platform/tenants/{id}", "POST /api/v1/platform/tenants/{id}/users",
             "GET /api/v1/platform/tenants/{id}/settings", "PUT /api/v1/platform/tenants/{id}/settings",
@@ -95,12 +101,24 @@ class CrossTenantTest extends IntegrationTest {
                 .param("t", a.tenantId()).param("v", vehicle).param("d", device).query(Long.class).single();
         assertThat(body(perform(get("/api/v1/vehicles/" + vehicle + "/trips"), a.adminToken()))).hasSize(1);
         assertThat(body(perform(get("/api/v1/events"), a.adminToken()))).hasSize(1);
+        // The read side of the screens (Phase 4): a position, the fleet as it is now, trips across the client.
+        systemDb.jdbc().sql("""
+                        INSERT INTO position (tenant_id, device_id, vehicle_id, device_time, server_time, lat, lon, speed_kmh,
+                                              fix_valid, source)
+                        VALUES (:t, :d, :v, now() - interval '90 minutes', now(), -17.8, 31.0, 60, true, 'OWN_GATEWAY')""")
+                .param("t", a.tenantId()).param("d", device).param("v", vehicle).update();
+        long trip = body(perform(get("/api/v1/trips"), a.adminToken())).get(0).get("id").asLong();
+        assertThat(body(perform(get("/api/v1/trips/" + trip), a.adminToken())).get("path").get("points")).hasSize(1);
+        assertThat(body(perform(get("/api/v1/vehicles/" + vehicle + "/positions"), a.adminToken())).get("points")).hasSize(1);
+        assertThat(body(perform(get("/api/v1/fleet/vehicles"), a.adminToken()))).hasSize(1);
+        assertThat(body(perform(get("/api/v1/fleet/summary"), a.adminToken())).get("vehicles").asInt()).isEqualTo(1);
 
         String bt = b.adminToken();
         // Reads: not found, never forbidden (which would confirm the id exists).
         for (String path : new String[]{"/api/v1/vehicles/" + vehicle, "/api/v1/drivers/" + driver, "/api/v1/tags/" + tag,
                 "/api/v1/users/" + user, "/api/v1/devices/" + device, "/api/v1/vehicles/" + vehicle + "/trips",
-                "/api/v1/vehicles/" + vehicle + "/telemetry", "/api/v1/events/" + event}) {
+                "/api/v1/vehicles/" + vehicle + "/telemetry", "/api/v1/events/" + event,
+                "/api/v1/fleet/vehicles/" + vehicle, "/api/v1/vehicles/" + vehicle + "/positions", "/api/v1/trips/" + trip}) {
             assertThat(status(perform(get(path), bt))).as("GET " + path).isEqualTo(404);
         }
         // Lists.
@@ -111,6 +129,12 @@ class CrossTenantTest extends IntegrationTest {
         assertThat(body(perform(get("/api/v1/users"), bt))).hasSize(1); // only B's own admin
         assertThat(body(perform(get("/api/v1/events"), bt))).isEmpty();
         assertThat(body(perform(get("/api/v1/events?vehicleId=" + vehicle), bt))).isEmpty();
+        assertThat(body(perform(get("/api/v1/fleet/vehicles"), bt))).isEmpty();
+        assertThat(body(perform(get("/api/v1/trips"), bt))).isEmpty();
+        assertThat(body(perform(get("/api/v1/trips?vehicleId=" + vehicle), bt))).isEmpty();
+        JsonNode summary = body(perform(get("/api/v1/fleet/summary"), bt));
+        assertThat(summary.get("vehicles").asInt()).isZero();
+        assertThat(summary.get("tripsToday").asInt() + summary.get("unacknowledgedEvents").asInt()).isZero();
         // Writes.
         assertThat(status(perform(put("/api/v1/vehicles/" + vehicle), bt, Map.of("regNo", "HIJACK")))).isEqualTo(404);
         assertThat(status(perform(delete("/api/v1/vehicles/" + vehicle), bt))).isEqualTo(404);
@@ -150,6 +174,12 @@ class CrossTenantTest extends IntegrationTest {
                     Map.of("tripMinDistanceM", 1)))).isEqualTo(403);
             assertThat(status(perform(put("/api/v1/platform/devices/1/settings"), token, Map.of("ignitionSource", "MOVEMENT")))).isEqualTo(403);
             assertThat(status(perform(post("/api/v1/platform/devices/1/reprocess"), token))).isEqualTo(403);
+            // Nor the staff views of its own users and vehicles, or a tracker's diagnostics.
+            assertThat(status(perform(get("/api/v1/platform/tenants/" + a.tenantId() + "/users"), token))).isEqualTo(403);
+            assertThat(status(perform(get("/api/v1/platform/tenants/" + a.tenantId() + "/vehicles"), token))).isEqualTo(403);
+            assertThat(status(perform(post("/api/v1/platform/tenants/" + a.tenantId() + "/vehicles"), token,
+                    Map.of("regNo", "X" + unique())))).isEqualTo(403);
+            assertThat(status(perform(get("/api/v1/platform/devices/1/diagnostics"), token))).isEqualTo(403);
         }
         assertThat(status(perform(get("/api/v1/events"), viewer))).isEqualTo(200);
         assertThat(status(perform(post("/api/v1/events/0/acknowledge"), viewer))).isEqualTo(403);
@@ -170,6 +200,9 @@ class CrossTenantTest extends IntegrationTest {
         // Client endpoints need a tenant; platform staff have none, so they see nothing rather than everything.
         assertThat(status(perform(get("/api/v1/vehicles"), platformToken()))).isEqualTo(403);
         assertThat(status(perform(get("/api/v1/events"), platformToken()))).isEqualTo(403);
+        for (String path : new String[]{"/api/v1/fleet/summary", "/api/v1/fleet/vehicles", "/api/v1/trips", "/api/v1/vehicles/1/positions"}) {
+            assertThat(status(perform(get(path), platformToken()))).as("GET " + path).isEqualTo(403);
+        }
     }
 
     private long newAssignedDevice(long tenantId, long vehicleId) throws Exception {

@@ -7,5 +7,6 @@ import '@fontsource/ibm-plex-mono/latin-600.css';
 import 'leaflet/dist/leaflet.css';
 import App from './app/App';
 import './styles.css';
+import './app.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

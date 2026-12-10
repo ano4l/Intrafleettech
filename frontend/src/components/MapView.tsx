@@ -1,21 +1,126 @@
-import { useEffect, useRef, useState } from "react";
-import L, { type Layer, type Map as LeafletMap } from "leaflet";
-import type { Position } from "geojson";
-import type { Vehicle } from "../data/fleet";
-import { demoRoutes, pointAlong, routeForVehicle } from "../features/maps/route-fixtures";
+import { useEffect, useRef, useState } from 'react';
+import L, { type Layer, type Map as LeafletMap } from 'leaflet';
+import type { FleetEvent, LiveVehicle, PathPoint } from '../api/types';
+import { EVENT_LABEL, STATUS_LABEL, eventEvidence, formatDateTime, formatSpeed } from '../lib/format';
 
-type Props = { items:Vehicle[]; detail?:boolean; onSelect?:(id:string)=>void; layer?:string; routeIds?:string[]; selectedRouteId?:string };
-const latLng = (position:Position):L.LatLngTuple => [position[1],position[0]];
-const routeLatLngs = (coordinates:Position[]) => coordinates.map(latLng);
+// Tiles: set VITE_MAP_TILE_URL (and VITE_MAP_TILE_ATTRIBUTION) to the commercial provider chosen for production
+// (progress.md decision O-5). The OpenStreetMap default is for development only: its tile servers are not for
+// production traffic.
+const TILE_URL: string = import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTRIBUTION: string = import.meta.env.VITE_MAP_TILE_ATTRIBUTION
+  || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const ZIMBABWE: L.LatLngTuple = [-19.0, 29.8];
 
-export function MapView({items,detail=false,onSelect,layer="Routes",routeIds,selectedRouteId}:Props){
- const host=useRef<HTMLDivElement>(null),mapRef=useRef<LeafletMap|null>(null),operationalLayers=useRef<Layer[]>([]);const [initialized,setInitialized]=useState(false);const [state,setState]=useState<"loading"|"ready"|"error">("loading");const [errorReason,setErrorReason]=useState("");
- const signature=JSON.stringify({routeIds,ids:items.map(item=>item.id),layer,selectedRouteId,detail});
- useEffect(()=>{if(!host.current||mapRef.current)return;let settled=false;let tileErrors=0;const map=L.map(host.current,{zoomControl:true,attributionControl:true,scrollWheelZoom:false}).setView([-27.2,28.8],5);mapRef.current=map;map.attributionControl.setPrefix(false);const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);const ready=()=>{if(settled)return;settled=true;clearTimeout(timeout);setErrorReason("");setState("ready")};tiles.once("tileload",ready);tiles.on("tileerror",()=>{tileErrors+=1});const timeout=setTimeout(()=>{if(settled)return;settled=true;setErrorReason(tileErrors?`OpenStreetMap tiles failed to load (${tileErrors} requests).`:'OpenStreetMap tiles did not load within 11 seconds.');setState("error")},11_000);const observer=new ResizeObserver(()=>map.invalidateSize({pan:false}));observer.observe(host.current);setInitialized(true);return()=>{clearTimeout(timeout);observer.disconnect();operationalLayers.current.forEach(item=>item.remove());operationalLayers.current=[];map.remove();mapRef.current=null}},[]);
- useEffect(()=>{const map=mapRef.current;if(!map||!initialized)return;operationalLayers.current.forEach(item=>item.remove());operationalLayers.current=[];const add=<T extends Layer>(item:T):T=>{item.addTo(map);operationalLayers.current.push(item);return item};const routes=demoRoutes.filter(route=>(!routeIds||routeIds.includes(route.id))&&(!detail||route.id===items[0]?.routeId));const focused=selectedRouteId?routes.filter(route=>route.id===selectedRouteId):routes;const showRoutes=detail||layer==="Routes"||layer==="Missions",showRisk=detail||layer==="Risk",showStops=detail||showRoutes||layer==="Depots";
-  routes.forEach(route=>{const selected=detail||route.id===selectedRouteId;const completedEnd=Math.max(2,Math.ceil((route.geometry.coordinates.length-1)*route.progress/100)+1);if(showRoutes)add(L.polyline(routeLatLngs(route.geometry.coordinates),{className:"fp-route fp-route-planned",color:"#66768d",weight:selected?3:2,opacity:.75,dashArray:"7 7",interactive:true}).bindPopup(`<strong>${route.tripId}</strong><span>${route.origin} &rarr; ${route.destination}<br>${route.distanceKm} km planned</span>`));if(showRoutes||showRisk)add(L.polyline(routeLatLngs(route.geometry.coordinates.slice(0,completedEnd)),{className:`fp-route fp-route-live ${route.risk}`,color:selected?"#d95467":route.risk==="critical"?"#d43f55":"#244fc7",weight:selected?5:showRisk?4:3,opacity:showRisk&&route.risk==="nominal"?.28:.95,interactive:true}).bindPopup(`<strong>${route.tripId}</strong><span>${route.progress}% complete &middot; ${route.adherence}% adherence</span>`));if(showRisk&&route.deviation)add(L.polyline(routeLatLngs(route.deviation.coordinates),{className:"fp-route fp-route-deviation",color:"#d43f55",weight:5,dashArray:"5 5"}).bindPopup("<strong>Off-corridor trace</strong><span>Controlled deviation under review</span>"));if(showStops)route.stops.features.forEach(feature=>{const depot=feature.properties?.type==="Depot";add(L.circleMarker(latLng(feature.geometry.coordinates),{className:`fp-stop ${depot?"depot":"checkpoint"}`,radius:depot?7:5,color:depot?"#ffffff":"#244fc7",weight:2,fillColor:depot?"#172033":"#ffffff",fillOpacity:1}).bindPopup(`<strong>${String(feature.properties?.name)}</strong><span>${String(feature.properties?.type)} &middot; stop ${String(feature.properties?.sequence)}</span>`))})});
-  items.forEach(vehicle=>{const route=routeForVehicle(vehicle.id),coordinate=pointAlong(route.geometry,vehicle.id==="FP-4910"?100:route.progress);const icon=L.divIcon({className:"leaflet-vehicle-shell",html:`<span class="map-vehicle-marker ${vehicle.status==="Attention"?"danger":""}"><i aria-hidden="true">&#9650;</i><b>${vehicle.id}</b></span>`,iconSize:[62,30],iconAnchor:[31,15]});const marker=add(L.marker(latLng(coordinate),{icon,title:`${vehicle.id}, ${vehicle.status}`,keyboard:true,alt:`${vehicle.id}, ${vehicle.status}`}).bindPopup(`<strong>${vehicle.id}</strong><span>${vehicle.route} &middot; ${vehicle.status}</span>`));if(onSelect)marker.on("click",()=>onSelect(vehicle.id))});
-  const bounds=L.latLngBounds([]);(focused.length?focused:routes).forEach(route=>route.geometry.coordinates.forEach(point=>bounds.extend(latLng(point))));if(bounds.isValid())map.fitBounds(bounds,{padding:detail?[50,50]:[42,42],maxZoom:detail?9:7,animate:!matchMedia("(prefers-reduced-motion: reduce)").matches});setTimeout(()=>map.invalidateSize({pan:false}),0)
- },[initialized,signature]);
- return <div className={`map real-map ${detail?"detail-map":""}`} aria-label="Interactive live fleet map" data-map-state={state} data-layer={layer} data-route-count={routeIds?.length??demoRoutes.length}><div ref={host} className="leaflet-host"/>{state==="loading"&&<div className="map-state"><i/>Loading live road context...</div>}{state==="error"&&<div className="map-state map-error"><b>Road context unavailable</b><span>{errorReason||"Check the tile connection, then retry."}</span><button onClick={()=>location.reload()}>Retry map</button></div>}<div className="map-legend"><span className="live-dot"/> LIVE TELEMETRY <b>Updated 18 sec ago</b><em>97.8% quality</em></div></div>
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+type Props = {
+  vehicles?: LiveVehicle[];
+  /** A path to draw, oldest first, with its start and end marked. */
+  path?: PathPoint[];
+  /** Events to mark on the path (those with a position). */
+  events?: FleetEvent[];
+  selectedId?: number | null;
+  onSelect?: (vehicleId: number) => void;
+  /** Changes when the map should fit its content again (a different trip, a different vehicle). */
+  fitKey?: string | number;
+  tall?: boolean;
+  label: string;
+};
+
+export function MapView({ vehicles = [], path, events = [], selectedId, onSelect, fitKey, tall = false, label }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const layers = useRef<Layer[]>([]);
+  const fitted = useRef<string | null>(null);
+  const select = useRef(onSelect);
+  select.current = onSelect;
+  const [ready, setReady] = useState(false);
+  const [tiles, setTiles] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    if (!host.current || mapRef.current) return;
+    const map = L.map(host.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView(ZIMBABWE, 6);
+    mapRef.current = map;
+    map.attributionControl.setPrefix(false);
+    let errors = 0;
+    const tileLayer = L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
+    tileLayer.once('tileload', () => setTiles('ready'));
+    tileLayer.on('tileerror', () => { errors += 1; });
+    const timeout = setTimeout(() => setTiles(state => (state === 'loading' ? 'error' : state)), 11_000);
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(host.current);
+    setReady(true);
+    return () => {
+      clearTimeout(timeout);
+      observer.disconnect();
+      layers.current = [];
+      map.remove();
+      mapRef.current = null;
+      void errors;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    layers.current.forEach(layer => layer.remove());
+    layers.current = [];
+    const add = <T extends Layer>(layer: T): T => { layer.addTo(map); layers.current.push(layer); return layer; };
+    const bounds = L.latLngBounds([]);
+
+    if (path && path.length) {
+      const line = path.map(point => [point.lat, point.lon] as L.LatLngTuple);
+      add(L.polyline(line, { className: 'fp-route fp-route-live', color: '#244fc7', weight: 4, opacity: 0.9 }));
+      line.forEach(point => bounds.extend(point));
+      const first = path[0]!;
+      const last = path[path.length - 1]!;
+      add(L.circleMarker([first.lat, first.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#147a54', fillOpacity: 1 })
+        .bindPopup(`<strong>Start</strong><span>${escapeHtml(formatDateTime(first.time))}</span>`));
+      add(L.circleMarker([last.lat, last.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#172033', fillOpacity: 1 })
+        .bindPopup(`<strong>End</strong><span>${escapeHtml(formatDateTime(last.time))}</span>`));
+    }
+
+    for (const event of events) {
+      if (event.lat == null || event.lon == null) continue;
+      const point: L.LatLngTuple = [event.lat, event.lon];
+      add(L.circleMarker(point, { radius: 8, color: '#ffffff', weight: 2, fillColor: '#d43f55', fillOpacity: 1 })
+        .bindPopup(`<strong>${escapeHtml(EVENT_LABEL[event.type])}</strong><span>${escapeHtml(formatDateTime(event.startTime))}<br>${escapeHtml(eventEvidence(event))}</span>`));
+      bounds.extend(point);
+    }
+
+    for (const vehicle of vehicles) {
+      if (vehicle.lat == null || vehicle.lon == null) continue;
+      const point: L.LatLngTuple = [vehicle.lat, vehicle.lon];
+      const moving = vehicle.status === 'MOVING';
+      const tone = vehicle.status === 'OFFLINE' ? 'danger' : vehicle.status === 'MOVING' ? '' : 'still';
+      const arrow = moving && vehicle.course != null ? `style="transform:rotate(${vehicle.course}deg)"` : '';
+      const icon = L.divIcon({
+        className: 'leaflet-vehicle-shell',
+        html: `<span class="map-vehicle-marker ${tone} ${vehicle.id === selectedId ? 'selected' : ''}"><i aria-hidden="true" ${arrow}>${moving ? '&#9650;' : '&#9679;'}</i><b>${escapeHtml(vehicle.regNo)}</b></span>`,
+        iconSize: [86, 30],
+        iconAnchor: [43, 15],
+      });
+      const text = `${vehicle.regNo}, ${STATUS_LABEL[vehicle.status]}`;
+      const marker = add(L.marker(point, { icon, title: text, alt: text, keyboard: true })
+        .bindPopup(`<strong>${escapeHtml(vehicle.regNo)}</strong><span>${escapeHtml(STATUS_LABEL[vehicle.status])} &middot; ${escapeHtml(formatSpeed(vehicle.speedKmh))}<br>${escapeHtml(vehicle.driverName ?? (vehicle.driverTag ? `Tag ${vehicle.driverTag}` : 'No driver tag'))}<br>Last record ${escapeHtml(formatDateTime(vehicle.deviceTime))}</span>`));
+      marker.on('click', () => select.current?.(vehicle.id));
+      bounds.extend(point);
+    }
+
+    // Fit once per content key, so live updates do not keep moving a map the user has panned.
+    const key = String(fitKey ?? 'default');
+    if (bounds.isValid() && fitted.current !== key) {
+      fitted.current = key;
+      map.fitBounds(bounds, { padding: [42, 42], maxZoom: path ? 15 : 12, animate: false });
+    }
+    setTimeout(() => map.invalidateSize({ pan: false }), 0);
+  }, [ready, vehicles, path, events, selectedId, fitKey]);
+
+  const located = vehicles.filter(vehicle => vehicle.lat != null).length;
+  return <div className={`map real-map ${tall ? 'detail-map' : ''}`} aria-label={label} data-map-state={tiles}>
+    <div ref={host} className="leaflet-host"/>
+    {tiles === 'loading' && <div className="map-state"><i/>Loading map…</div>}
+    {tiles === 'error' && <div className="map-state map-error"><b>Map tiles did not load</b><span>Positions are still drawn. Check the connection to the tile provider.</span></div>}
+    {!path && vehicles.length > 0 && located === 0 && <div className="map-state map-empty"><b>No positions yet</b><span>None of these vehicles has sent a valid GPS fix.</span></div>}
+  </div>;
 }

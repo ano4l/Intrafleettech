@@ -64,6 +64,8 @@ ift:
     sweep-interval: 60s
     # Late positions (a backlog after a coverage gap) rewind a tracker only once it has been quiet this long.
     rewind-quiet: 30s
+    # ... but not longer than this: a tracker that reports more often than rewind-quiet never goes quiet.
+    rewind-max-wait: 2m
     # Twice the parked reporting interval (3,600 s) plus the send interval (120 s), progress.md P3-2.
     offline-after: 7320s
     offline-check-interval: 60s

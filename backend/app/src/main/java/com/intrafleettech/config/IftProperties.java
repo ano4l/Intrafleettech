@@ -39,12 +39,15 @@ public record IftProperties(
     /**
      * @param rewindQuiet     a tracker must have been quiet this long before late positions rewind it (a backlog
      *                        arrives in bursts)
+     * @param rewindMaxWait   the longest a late position waits for that quiet; a tracker that never goes quiet
+     *                        (it reports more often than {@code rewindQuiet}) is rewound after this long
      * @param offlineAfter    silence after which a tracker is OFFLINE, unless the tracker has its own value
      * @param workers         trackers processed at the same time; keep it small, each uses a system connection
      * @param checkpointEvery device time between saved states; a rewind replays at most this much extra
      * @param pageSize        positions read per query while folding
      */
-    public record Processing(boolean enabled, Duration rewindQuiet, Duration offlineAfter, int workers,
+    public record Processing(boolean enabled, Duration rewindQuiet, Duration rewindMaxWait, Duration offlineAfter,
+                             int workers,
                              Duration checkpointEvery, int pageSize) {
     }
 

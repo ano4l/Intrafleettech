@@ -1,25 +1,148 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, Search, ShieldAlert, Timer, UserRoundCheck } from 'lucide-react';
-import { DataTable, MetricBand, MiniBars, ModuleHeader, Segments, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
+import { Plus, Search, Tag as TagIcon, Trash2 } from 'lucide-react';
+import { api, query } from '../../api/client';
+import type { Driver, Tag, Trip } from '../../api/types';
+import type { Navigate } from '../../app/App';
+import { canEdit, useAction, useLive, useLoad, useSession } from '../../app/state';
+import { DataTable, Dialog, ErrorLine, Field, Loaded, Notice, PageHeader, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
+import { TripState } from '../dashboard/Dashboard';
+import { count, formatDateTime, formatDistance, formatDuration, initials, secondsBetween } from '../../lib/format';
 
-const drivers = [
- {id:'DRV-1042',name:'Thabo Mokoena',depot:'Gauteng',vehicle:'FP-2847 · JH 84 KP GP',duty:'N3 · Johannesburg → Durban',score:94,hours:'06h 18m',docs:'Compliant',state:'On route',events:[1,0,1,0,0,1,0]},
- {id:'DRV-1078',name:'Ayesha Daniels',depot:'Western Cape',vehicle:'FP-1774 · CA 521-443',duty:'Cape Metro distribution',score:88,hours:'04h 42m',docs:'Medical · 18d',state:'Loading',events:[0,1,1,2,1,0,1]},
- {id:'DRV-1121',name:'Sipho Ndlovu',depot:'KwaZulu-Natal',vehicle:'FP-3391 · ND 15 BK GP',duty:'N2 · Durban → Richards Bay',score:72,hours:'01h 06m',docs:'Compliant',state:'At risk',events:[1,2,2,3,2,4,3]},
- {id:'DRV-1095',name:'Lerato Khumalo',depot:'Limpopo',vehicle:'FP-1082 · BZ 92 LM GP',duty:'N1 · Polokwane → Pretoria',score:91,hours:'05h 55m',docs:'Licence · 41d',state:'On route',events:[0,1,0,1,1,0,0]},
- {id:'DRV-1146',name:'Mandla Zulu',depot:'Gauteng',vehicle:'FP-2140 · JS 06 RD GP',duty:'Off duty · next 18:00',score:83,hours:'09h 00m',docs:'Compliant',state:'Resting',events:[2,1,1,0,1,2,1]},
-];
-const queue = [
- {severity:'critical',driver:'Sipho Ndlovu',condition:'Driving hours threshold',evidence:'54 min remaining · N2 mission ETA 01h 32m',owner:'Z. Mbatha',action:'Arrange relief at Empangeni'},
- {severity:'warning',driver:'Ayesha Daniels',condition:'Medical certificate expires',evidence:'18 days · 2 shifts scheduled after expiry',owner:'P. Jacobs',action:'Confirm occupational health slot'},
- {severity:'warning',driver:'Mandla Zulu',condition:'Harsh braking cluster',evidence:'4 events / 100 km · 2.1× depot baseline',owner:'T. Maseko',action:'Schedule coaching review'},
-];
-export function Drivers(){
- const [query,setQuery]=useState(''); const [risk,setRisk]=useState('All'); const [selected,setSelected]=useState(drivers[0].id); const [assigned,setAssigned]=useState<string[]>([]);
- const visible=useMemo(()=>drivers.filter(d=>(risk==='All'||d.state===risk)&&`${d.name} ${d.depot} ${d.vehicle} ${d.state}`.toLowerCase().includes(query.toLowerCase())),[query,risk]); const driver=drivers.find(d=>d.id===selected)??drivers[0];
- return <div className="content reveal module-page"><ModuleHeader eyebrow="WORKFORCE CONTROL / SAFETY & COMPLIANCE" title="Driver command desk" summary="142 active drivers · 116 on shift · five coaching actions require ownership · records current to 09:41 SAST"/>
- <MetricBand items={[{label:'Active drivers',value:'142',unit:'roster',delta:'116 on shift',target:'82% deployed',values:[74,78,80,82]},{label:'Compliance',value:'96.4',unit:'% current',delta:'↑ 0.8 pp / 30d',target:'Target ≥ 98%',values:[91,93,95,96.4],tone:'green'},{label:'Safety score',value:'87.6',unit:'/ 100',delta:'↑ 2.1 points',target:'Target ≥ 90',values:[78,81,84,87.6]},{label:'Hours at risk',value:'05',unit:'drivers',delta:'2 within 90 min',target:'1 route conflict',values:[66,52,45,28],tone:'coral'},{label:'Docs due',value:'08',unit:'within 45d',delta:'3 medical · 5 PDP',target:'Owners assigned',values:[30,36,42,48],tone:'amber'}]}/>
- <section className="module-layout"><WorkspacePanel className="module-primary" eyebrow="LIVE DUTY ROSTER" title="Safety and workforce scorecard" meta={`${visible.length} matching records · scores weighted by event severity and distance`} action={<div className="module-search"><Search/><input aria-label="Search drivers" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search driver, depot or vehicle"/></div>}><div className="module-toolbar"><Segments label="Filter driver state" items={['All','On route','At risk','Resting']} value={risk} onChange={setRisk}/></div><DataTable label="Driver safety roster" headers={['Driver','Assignment','Duty / route','Safety','Hours left','Compliance','State']} selected={selected} onSelect={setSelected} rows={visible.map(d=>({id:d.id,risk:d.score<80,cells:[<span className="identity"><i>{d.name.split(' ').map(n=>n[0]).join('')}</i><b>{d.name}</b><small>{d.id} · {d.depot}</small></span>,<span><b>{d.vehicle.split(' · ')[0]}</b><small>{d.vehicle.split(' · ')[1]}</small></span>,<span><b>{d.duty}</b><small>Shift start 06:00</small></span>,<strong className={d.score<80?'critical-text':''}>{d.score}</strong>,<span className="mono">{d.hours}</span>,<StatusPill tone={d.docs==='Compliant'?'healthy':'warning'}>{d.docs}</StatusPill>,<StatusPill tone={d.state==='At risk'?'critical':d.state==='On route'?'blue':'neutral'}>{d.state}</StatusPill>]}))}/></WorkspacePanel>
- <aside className="module-detail"><WorkspacePanel eyebrow="SELECTED DRIVER" title={driver.name} meta={`${driver.id} · ${driver.depot} depot`}><div className="selected-profile"><div className="score-ring" style={{'--score':`${driver.score*3.6}deg`} as React.CSSProperties}><b>{driver.score}</b><small>SAFETY</small></div><dl><div><dt>Current duty</dt><dd>{driver.duty}</dd></div><div><dt>Hours remaining</dt><dd className="mono">{driver.hours}</dd></div><div><dt>Assignment</dt><dd>{driver.vehicle}</dd></div></dl></div><div className="compliance-line"><BadgeCheck/><div><b>Compliance timeline</b><span>Licence valid to 18 Mar 2028 · PDP to 04 Dec 2026 · Medical to 16 Feb 2027</span></div></div><MiniBars label="Seven-day driver event trend" values={driver.events.map(v=>20+v*18)} labels={['M','T','W','T','F','S','S']} tone={driver.score<80?'coral':'blue'}/></WorkspacePanel>
- <WorkspacePanel eyebrow="COACHING QUEUE" title="Risk requiring action" meta="Ranked by safety exposure"><div className="action-list">{queue.map(q=><button key={q.driver} className={q.severity} onClick={()=>setAssigned(x=>[...x,q.driver])}><ShieldAlert/><span><b>{q.driver} · {q.condition}</b><small>{q.evidence}</small><em>{assigned.includes(q.driver)?'Assigned to '+q.owner:q.action}</em></span><StatusPill tone={q.severity==='critical'?'critical':'warning'}>{assigned.includes(q.driver)?'Assigned':q.owner}</StatusPill></button>)}</div></WorkspacePanel></aside></section></div>
+/** The driver roster, the tags that identify drivers, and each driver's trips. */
+export function Drivers({ onNavigate }: { onNavigate: Navigate }) {
+  const user = useSession().user!;
+  const live = useLive();
+  const editable = canEdit(user.role);
+  const drivers = useLoad(() => api.get<Driver[]>('/drivers'), []);
+  const tags = useLoad(() => api.get<Tag[]>('/tags'), []);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [form, setForm] = useState<Driver | 'new' | null>(null);
+  const [addingTag, setAddingTag] = useState(false);
+  const action = useAction();
+  const driver = drivers.data?.find(item => item.id === selected) ?? null;
+  const trips = useLoad(() => (selected == null ? Promise.resolve([]) : api.get<Trip[]>(`/trips${query({ driverId: selected, limit: 20 })}`)), [selected]);
+  const visible = useMemo(() => (drivers.data ?? []).filter(item => `${item.name} ${item.phone ?? ''} ${item.licenceNo ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())), [drivers.data, search]);
+  const unassigned = tags.data?.filter(tag => tag.driverId == null) ?? [];
+  const tagsOf = (driverId: number) => tags.data?.filter(tag => tag.driverId === driverId) ?? [];
+  const drivingNow = (driverId: number) => live.vehicles.find(vehicle => vehicle.driverId === driverId && vehicle.status !== 'OFFLINE');
+  const assign = (tag: Tag, driverId: number | null) => action.run(async () => { await api.put(`/tags/${tag.id}/driver`, { driverId }); tags.reload(); trips.reload(); });
+
+  return <div className="content reveal module-page">
+    <PageHeader eyebrow="DRIVERS" title="Drivers and tags"
+      summary={drivers.data && tags.data ? <><b>{count(drivers.data.length, 'driver')}</b> · {count(tags.data.length, 'tag')} · {unassigned.length} not assigned to a driver</> : 'Loading…'}
+      actions={editable && <button className="primary secondary-button" onClick={() => setForm('new')}><Plus/> Add driver</button>}/>
+    <ErrorLine message={action.error}/>
+
+    <section className="module-layout">
+      <WorkspacePanel className="module-primary" eyebrow="ROSTER" title="Drivers" meta="A driver is recognised by the tag presented at the start of a trip"
+        action={<div className="module-search"><Search/><input aria-label="Search drivers" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name, phone or licence"/></div>}>
+        <Loaded state={drivers}>{() => <DataTable label="Drivers" headers={['Driver', 'Phone', 'Licence', 'Tags', 'Now']} selected={selected} onSelect={id => setSelected(Number(id))}
+          empty={<Notice kind="empty" title={search ? 'No matching drivers' : 'No drivers yet'}>{search ? 'Change the search.' : 'Add a driver, then give them a tag.'}</Notice>}
+          rows={visible.map(item => {
+            const vehicle = drivingNow(item.id);
+            return {
+              id: item.id,
+              cells: [
+                <span className="identity"><i>{initials(item.name)}</i><b>{item.name}</b></span>,
+                item.phone ?? <span className="muted">Not recorded</span>,
+                item.licenceNo ?? <span className="muted">Not recorded</span>,
+                tagsOf(item.id).length ? <span className="mono">{tagsOf(item.id).map(tag => tag.tagId).join(', ')}</span> : <StatusPill tone="warning">No tag</StatusPill>,
+                vehicle ? <StatusPill tone="blue">In {vehicle.regNo}</StatusPill> : <span className="muted">Not in a vehicle</span>,
+              ],
+            };
+          })}/>}</Loaded>
+      </WorkspacePanel>
+
+      <aside className="module-detail">
+        <WorkspacePanel eyebrow="TAGS WITHOUT A DRIVER" title="Unassigned tags" meta="A tag appears here the first time a tracker reads it"
+          action={editable && <button className="text-button" onClick={() => setAddingTag(true)}><TagIcon/> Add tag</button>}>
+          <Loaded state={tags}>{() => unassigned.length === 0 ? <Notice kind="empty" title="Every tag has a driver"/>
+            : <div className="event-list">{unassigned.map(tag => <div key={tag.id} className="event-row">
+                <div className="event-main"><b className="mono">{tag.tagId}</b><small>{tag.lastSeen ? `Last read ${formatDateTime(tag.lastSeen)}` : 'Not read by a tracker yet'}</small></div>
+                {editable && <select aria-label={`Assign tag ${tag.tagId} to a driver`} value="" disabled={action.busy}
+                  onChange={event => { if (event.target.value) void assign(tag, Number(event.target.value)); }}>
+                  <option value="">Assign to…</option>
+                  {drivers.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>}
+              </div>)}</div>}</Loaded>
+        </WorkspacePanel>
+
+        {driver && <WorkspacePanel eyebrow="SELECTED DRIVER" title={driver.name} meta={[driver.phone, driver.licenceNo].filter(Boolean).join(' · ') || undefined}
+          action={editable && <button className="text-button" onClick={() => setForm(driver)}>Edit</button>}>
+          <div className="event-list">
+            {tagsOf(driver.id).length === 0 && <p className="footnote">No tag assigned: trips cannot be attributed to this driver yet.</p>}
+            {tagsOf(driver.id).map(tag => <div key={tag.id} className="event-row">
+              <div className="event-main"><b className="mono">{tag.tagId}</b><small>{tag.lastSeen ? `Last read ${formatDateTime(tag.lastSeen)}` : 'Not read by a tracker yet'}</small></div>
+              {editable && <button className="secondary-button" disabled={action.busy} onClick={() => void assign(tag, null)}>Remove</button>}
+            </div>)}
+          </div>
+        </WorkspacePanel>}
+      </aside>
+    </section>
+
+    {driver && <WorkspacePanel eyebrow="TRIPS" title={`Trips driven by ${driver.name}`} meta="Last seven days, newest first">
+      <Loaded state={trips}>{list => <DataTable label={`Trips driven by ${driver.name}`} headers={['Vehicle', 'Started', 'Duration', 'Distance', 'Top speed', 'State']}
+        onSelect={id => onNavigate('trips', Number(id))}
+        empty={<Notice kind="empty" title="No trips in the last seven days">Trips are attributed by the tag presented in the vehicle.</Notice>}
+        rows={list.map(trip => ({
+          id: trip.id,
+          cells: [<b>{trip.regNo}</b>, formatDateTime(trip.startTime), formatDuration(secondsBetween(trip.startTime, trip.endTime)),
+            formatDistance(trip.distanceM), `${Math.round(trip.maxSpeedKmh)} km/h`, <TripState trip={trip}/>],
+        }))}/>}</Loaded>
+    </WorkspacePanel>}
+
+    {form && <DriverForm driver={form === 'new' ? undefined : form} onClose={() => setForm(null)}
+      onSaved={saved => { setForm(null); drivers.reload(); tags.reload(); setSelected(saved?.id ?? null); }}/>}
+    {addingTag && <TagForm drivers={drivers.data ?? []} onClose={() => setAddingTag(false)} onSaved={() => { setAddingTag(false); tags.reload(); }}/>}
+  </div>;
+}
+
+function DriverForm({ driver, onClose, onSaved }: { driver?: Driver; onClose: () => void; onSaved: (driver: Driver | null) => void }) {
+  const [name, setName] = useState(driver?.name ?? '');
+  const [phone, setPhone] = useState(driver?.phone ?? '');
+  const [licenceNo, setLicenceNo] = useState(driver?.licenceNo ?? '');
+  const action = useAction();
+  const save = async () => {
+    const body = { name, phone: phone || null, licenceNo: licenceNo || null };
+    let saved: Driver | undefined;
+    if (await action.run(async () => { saved = driver ? await api.put<Driver>(`/drivers/${driver.id}`, body) : await api.post<Driver>('/drivers', body); })) onSaved(saved!);
+  };
+  const archive = async () => {
+    if (driver && confirm(`Remove ${driver.name} from the roster? Past trips keep the name.`) && await action.run(() => api.del(`/drivers/${driver.id}`))) onSaved(null);
+  };
+  return <Dialog title={driver ? `Edit ${driver.name}` : 'Add driver'} onClose={onClose}
+    footer={<>
+      {driver && <button className="secondary-button danger-button" disabled={action.busy} onClick={() => void archive()}><Trash2/> Remove</button>}
+      <button className="secondary-button" onClick={onClose}>Cancel</button>
+      <button className="primary secondary-button" disabled={action.busy || !name.trim()} onClick={() => void save()}>{action.busy ? 'Saving…' : 'Save'}</button>
+    </>}>
+    <div className="form-grid">
+      <Field label="Name"><input value={name} maxLength={100} onChange={event => setName(event.target.value)} autoFocus/></Field>
+      <Field label="Phone"><input value={phone} maxLength={30} onChange={event => setPhone(event.target.value)}/></Field>
+      <Field label="Licence number"><input value={licenceNo} maxLength={40} onChange={event => setLicenceNo(event.target.value)}/></Field>
+    </div>
+    <ErrorLine message={action.error}/>
+  </Dialog>;
+}
+
+function TagForm({ drivers, onClose, onSaved }: { drivers: Driver[]; onClose: () => void; onSaved: () => void }) {
+  const [tagId, setTagId] = useState('');
+  const [driverId, setDriverId] = useState('');
+  const action = useAction();
+  const valid = /^[0-9a-fA-F]{16}$/.test(tagId);
+  return <Dialog title="Add tag" onClose={onClose}
+    footer={<><button className="secondary-button" onClick={onClose}>Cancel</button>
+      <button className="primary secondary-button" disabled={action.busy || !valid}
+        onClick={async () => { if (await action.run(() => api.post('/tags', { tagId, driverId: driverId ? Number(driverId) : null }))) onSaved(); }}>
+        {action.busy ? 'Saving…' : 'Save'}</button></>}>
+    <div className="form-grid">
+      <Field label="Tag number" hint="16 characters, 0-9 and A-F, as printed on the tag"><input className="mono" value={tagId} maxLength={16} onChange={event => setTagId(event.target.value.toUpperCase())} autoFocus/></Field>
+      <Field label="Driver" hint="Optional"><select value={driverId} onChange={event => setDriverId(event.target.value)}>
+        <option value="">Not assigned yet</option>
+        {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+      </select></Field>
+    </div>
+    <ErrorLine message={action.error}/>
+  </Dialog>;
 }

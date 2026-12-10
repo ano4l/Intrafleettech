@@ -17,6 +17,9 @@ import static org.mockito.Mockito.when;
         "ift.ingest.tailer.enabled=false",
         "ift.gateway.sync-enabled=false",
         "ift.processing.enabled=false",
+        // A live stream looks for changes five times a second and ends after two seconds, so a test can read one whole.
+        "ift.stream.interval=200ms",
+        "ift.stream.max-duration=2s",
         "ift.auth.login-attempts-per-minute=100000"
 })
 @AutoConfigureMockMvc

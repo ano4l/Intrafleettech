@@ -1,394 +1,108 @@
-import { useState } from "react";
+import { useState } from 'react';
+import { ArrowUpRight, Check } from 'lucide-react';
+import { api, query } from '../../api/client';
+import type { FleetEvent, Trip, VehicleStatus } from '../../api/types';
+import type { Navigate } from '../../app/App';
+import { canEdit, useAction, useLive, useLoad, useNow, useSession } from '../../app/state';
+import { Figure, FigureBand } from '../../components/ControlCenter';
+import { MapView } from '../../components/MapView';
+import { DataTable, ErrorLine, Loaded, Notice, PageHeader, Segments, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
 import {
-  ArrowUpRight,
-  Layers3,
-  RefreshCw,
-  Route,
-  SlidersHorizontal,
-} from "lucide-react";
-import type { Page } from "../../app/App";
-import { vehicles } from "../../data/fleet";
-import { MapView } from "../../components/MapView";
-import { PanelHeader } from "../../components/Analytics";
-import {
-  CommandTools,
-  DataHealth,
-  ExceptionQueue,
-  MetricInstrument,
-  type ExceptionItem,
-} from "../../components/ControlCenter";
+  EVENT_LABEL, STATUS_LABEL, ZONE_LABEL, count, eventEvidence, eventTone, formatAgo, formatDateTime, formatDistance, formatDuration,
+  secondsBetween,
+} from '../../lib/format';
 
-const exceptions: ExceptionItem[] = [
-  {
-    severity: "critical",
-    asset: "FP-3391",
-    event: "Fuel range below route reserve",
-    evidence:
-      "54 km projected range · 86 km to approved fuel stop · confidence 96%",
-    elapsed: "00:22",
-    sla: "00:30",
-    owner: "S. Ndlovu",
-    state: "In progress",
-  },
-  {
-    severity: "warning",
-    asset: "FP-1082",
-    event: "Geofence dwell exceeded",
-    evidence:
-      "Polokwane staging · 12 min above 20 min threshold · source Netstar",
-    elapsed: "00:18",
-    sla: "01:00",
-    owner: "Unassigned",
-    state: "Unassigned",
-  },
-  {
-    severity: "advisory",
-    asset: "FP-2847",
-    event: "ETA variance increasing",
-    evidence:
-      "+14 min over baseline · congestion confirmed on N3 corridor · 91% confidence",
-    elapsed: "00:09",
-    sla: "02:00",
-    owner: "T. Maseko",
-    state: "Monitoring",
-  },
-];
+type MapFilter = 'ALL' | VehicleStatus;
 
-function TrendChart() {
-  return (
-    <div
-      className="trend-chart"
-      role="img"
-      aria-label="Seven day operating trend for utilization and target"
-    >
-      <div className="trend-axis">
-        <span>90%</span>
-        <span>80%</span>
-        <span>70%</span>
-        <span>60%</span>
-      </div>
-      <svg viewBox="0 0 700 170" preserveAspectRatio="none" aria-hidden="true">
-        <g>
-          {[20, 60, 100, 140].map((y) => (
-            <line key={y} x1="0" y1={y} x2="700" y2={y} />
-          ))}
-        </g>
-        <path className="trend-target" d="M0 60H700" />
-        <path
-          className="trend-area"
-          d="M0 122 L110 111 L220 118 L330 88 L440 78 L550 72 L700 65 L700 170 L0 170 Z"
-        />
-        <path
-          className="trend-line"
-          d="M0 122 L110 111 L220 118 L330 88 L440 78 L550 72 L700 65"
-        />
-      </svg>
-      <div className="trend-days">
-        <span>05 AUG</span>
-        <span>06 AUG</span>
-        <span>07 AUG</span>
-        <span>08 AUG</span>
-        <span>09 AUG</span>
-        <span>10 AUG</span>
-        <span>11 AUG</span>
-      </div>
+export function Dashboard({ onNavigate }: { onNavigate: Navigate }) {
+  const user = useSession().user!;
+  const live = useLive();
+  const now = useNow();
+  const [filter, setFilter] = useState<MapFilter>('ALL');
+  const events = useLoad(() => api.get<FleetEvent[]>(`/events${query({ unacknowledged: true, limit: 8 })}`), [live.summary?.unacknowledgedEvents]);
+  const trips = useLoad(() => api.get<Trip[]>(`/trips${query({ limit: 8 })}`), [live.summary?.tripsToday]);
+  const acknowledge = useAction();
+  const summary = live.summary;
+  const shown = filter === 'ALL' ? live.vehicles : live.vehicles.filter(vehicle => vehicle.status === filter);
+  const reg = (vehicleId: number | null) => (vehicleId == null ? 'Unassigned tracker' : live.byId.get(vehicleId)?.regNo ?? `Vehicle ${vehicleId}`);
+
+  return <div className="content reveal control-dashboard">
+    <PageHeader eyebrow="OVERVIEW" title={user.tenantName ?? 'Fleet'}
+      summary={summary
+        ? <><b>{count(summary.vehicles, 'vehicle')}</b> · {summary.withTracker} with a tracker · figures for {summary.day} ({ZONE_LABEL})</>
+        : 'Loading the fleet…'}/>
+
+    <FigureBand label="Fleet right now and today">
+      <Figure label="Moving" value={summary?.moving ?? '…'} unit="vehicles" note="ignition on, in motion" onClick={() => setFilter('MOVING')}/>
+      <Figure label="Idling" value={summary?.idling ?? '…'} unit="vehicles" note="ignition on, standing" tone="amber" onClick={() => setFilter('IDLING')}/>
+      <Figure label="Parked" value={summary?.parked ?? '…'} unit="vehicles" note="ignition off" tone="green" onClick={() => setFilter('PARKED')}/>
+      <Figure label="Offline" value={summary?.offline ?? '…'} unit="trackers" note="silent past their limit" tone={summary?.offline ? 'coral' : 'green'} onClick={() => setFilter('OFFLINE')}/>
+      <Figure label="Trips today" value={summary?.tripsToday ?? '…'} unit="started" note={summary ? `${formatDistance(summary.distanceTodayM)} driven` : ''} onClick={() => onNavigate('trips')}/>
+      <Figure label="Overspeed today" value={summary?.overspeedToday ?? '…'} unit="events" note={summary ? `${summary.unacknowledgedEvents} to acknowledge (last 7 days)` : ''}
+        tone={summary?.overspeedToday ? 'coral' : 'green'} onClick={() => onNavigate('events')}/>
+    </FigureBand>
+
+    <div className="dashboard-grid control-grid">
+      <WorkspacePanel className="fleet-map" eyebrow="LIVE MAP" title="Where the fleet is"
+        meta={`${shown.filter(vehicle => vehicle.lat != null).length} of ${shown.length} shown have a position · updated ${live.updatedAt ? formatAgo(new Date(live.updatedAt).toISOString(), now) : 'never'}`}
+        action={<Segments<MapFilter> label="Filter the map by status" value={filter} onChange={setFilter}
+          items={[{ value: 'ALL', label: 'All' }, { value: 'MOVING', label: 'Moving' }, { value: 'IDLING', label: 'Idling' }, { value: 'PARKED', label: 'Parked' }, { value: 'OFFLINE', label: 'Offline' }]}/>}>
+        {live.vehicles.length === 0 && live.stream !== 'live'
+          ? <Notice kind="loading" title="Connecting to the live stream…"/>
+          : live.vehicles.length === 0
+            ? <Notice kind="empty" title="No vehicles yet">Vehicles appear here once they are registered and a tracker is fitted.</Notice>
+            : <MapView label="Live fleet map" vehicles={shown} onSelect={id => onNavigate('detail', id)} fitKey={filter}/>}
+      </WorkspacePanel>
+
+      <aside className="operations-rail">
+        <WorkspacePanel eyebrow="NEEDS ATTENTION" title="Events to acknowledge" meta="Newest first"
+          action={<button className="text-button" onClick={() => onNavigate('events')}>All events <ArrowUpRight/></button>}>
+          <ErrorLine message={acknowledge.error}/>
+          <Loaded state={events}>{list => list.length === 0
+            ? <Notice kind="empty" title="Nothing waiting">Every event has been acknowledged.</Notice>
+            : <div className="event-list">{list.map(event => <div key={event.id} className={`event-row tone-${eventTone(event.type)}`}>
+                <button className="event-main" onClick={() => event.vehicleId != null && onNavigate('detail', event.vehicleId)}>
+                  <b>{reg(event.vehicleId)} · {EVENT_LABEL[event.type]}</b>
+                  <small>{formatDateTime(event.startTime)} · {eventEvidence(event) || 'no further detail'}{event.driverName ? ` · ${event.driverName}` : ''}</small>
+                </button>
+                {canEdit(user.role) && <button className="secondary-button" disabled={acknowledge.busy}
+                  onClick={async () => { if (await acknowledge.run(() => api.post(`/events/${event.id}/acknowledge`))) { events.reload(); live.refreshSummary(); } }}>
+                  <Check/> Acknowledge
+                </button>}
+              </div>)}</div>}</Loaded>
+        </WorkspacePanel>
+      </aside>
     </div>
-  );
+
+    <WorkspacePanel eyebrow="LATEST" title="Recent trips" meta="The last eight trips across the fleet, newest first"
+      action={<button className="text-button" onClick={() => onNavigate('trips')}>Trip history <ArrowUpRight/></button>}>
+      <Loaded state={trips}>{list => <DataTable label="Recent trips" headers={['Vehicle', 'Driver', 'Started', 'Duration', 'Distance', 'Top speed', 'State']}
+        onSelect={id => onNavigate('trips', Number(id))}
+        empty={<Notice kind="empty" title="No trips in the last seven days"/>}
+        rows={list.map(trip => ({
+          id: trip.id,
+          cells: [
+            <b>{trip.regNo}</b>,
+            trip.driverName ?? (trip.driverTag ? <span className="mono">Tag {trip.driverTag}</span> : <span className="muted">No tag</span>),
+            formatDateTime(trip.startTime),
+            formatDuration(secondsBetween(trip.startTime, trip.endTime)),
+            formatDistance(trip.distanceM),
+            `${Math.round(trip.maxSpeedKmh)} km/h`,
+            <TripState trip={trip}/>,
+          ],
+        }))}/>}</Loaded>
+    </WorkspacePanel>
+
+    {summary && summary.noData + summary.noGps > 0 && <p className="footnote">
+      {summary.noData > 0 && <>{summary.noData} fitted {summary.noData === 1 ? 'tracker has' : 'trackers have'} not reported yet. </>}
+      {summary.noGps > 0 && <>{summary.noGps} {summary.noGps === 1 ? 'vehicle is' : 'vehicles are'} reporting without a GPS fix ({STATUS_LABEL.NO_GPS}).</>}
+    </p>}
+  </div>;
 }
 
-export function Dashboard({
-  onNavigate,
-}: {
-  onNavigate: (page: Page, id?: string) => void;
-}) {
-  const [period, setPeriod] = useState("Current shift");
-  const [mapLayer, setMapLayer] = useState("Routes");
-  return (
-    <div className="content reveal control-dashboard">
-      <section className="briefing-header">
-        <div>
-          <p className="eyebrow">FLEET OPERATIONS / NATIONAL OVERVIEW</p>
-          <h1>National control desk</h1>
-          <p>
-            <b>Day shift · 06:00–18:00</b> · 188 registered assets across 6
-            depots. Three exceptions require operator ownership.
-          </p>
-        </div>
-        <CommandTools
-          action={
-            <button
-              className="refresh-button"
-              onClick={() => setPeriod("Current shift")}
-            >
-              <RefreshCw /> Refresh <span>09:42:18</span>
-            </button>
-          }
-        />
-      </section>
-      <section
-        className="instrument-band"
-        aria-label="National fleet instrumentation"
-      >
-        <MetricInstrument
-          label="Availability"
-          value="97.8"
-          unit="% fleet"
-          delta="↑ 1.2 pp vs 7d"
-          target="Target ≥ 96%"
-          values={[91, 93, 95, 97.8]}
-          tone="green"
-        />
-        <MetricInstrument
-          label="In transit"
-          value="128"
-          unit="assets"
-          delta="↑ 6 this shift"
-          target="69.6% connected"
-          values={[52, 61, 66, 69.6]}
-        />
-        <MetricInstrument
-          label="Utilization"
-          value="78.4"
-          unit="% rolling 7d"
-          delta="↑ 4.2 pp"
-          target="Target ≥ 80%"
-          values={[64, 70, 75, 78.4]}
-        />
-        <MetricInstrument
-          label="Exceptions"
-          value="07"
-          unit="open"
-          delta="3 action today"
-          target="1 critical SLA"
-          values={[88, 72, 54, 35]}
-          tone="coral"
-        />
-        <MetricInstrument
-          label="Telemetry"
-          value="97.8"
-          unit="% coverage"
-          delta="184 / 188 live"
-          target="Target ≥ 98%"
-          values={[93, 95, 98, 97.8]}
-          tone="amber"
-        />
-        <MetricInstrument
-          label="Service risk"
-          value="04"
-          unit="14-day forecast"
-          delta="↓ 2 vs prior"
-          target="1 capacity conflict"
-          values={[78, 65, 51, 32]}
-          tone="amber"
-        />
-      </section>
-      <section className="dashboard-grid control-grid">
-        <article className="panel fleet-map">
-          <PanelHeader
-            eyebrow="LIVE SITUATIONAL MAP"
-            title="National fleet position"
-            meta="188 assets · road context indicative · positions normalized from 4 providers"
-            action={
-              <button
-                className="text-button"
-                onClick={() => onNavigate("vehicles")}
-              >
-                Open fleet grid <ArrowUpRight />
-              </button>
-            }
-          />
-          <div className="map-command-bar">
-            <div className="map-scope">
-              <span>VIEW</span>
-              {["Routes", "Risk", "Depots"].map((layer) => (
-                <button
-                  key={layer}
-                  className={mapLayer === layer ? "selected" : ""}
-                  onClick={() => setMapLayer(layer)}
-                >
-                  {layer}
-                </button>
-              ))}
-            </div>
-            <span>
-              <i className="route-live" /> Live route
-            </span>
-            <span>
-              <i className="route-plan" /> Planned corridor
-            </span>
-            <span>
-              <i className="geofence" /> Geofence
-            </span>
-            <button className="map-layers" onClick={() => setMapLayer("Risk")}>
-              <Layers3 /> Layers
-            </button>
-          </div>
-          <MapView
-            items={vehicles}
-            layer={mapLayer}
-            onSelect={(id) => onNavigate("detail", id)}
-          />
-        </article>
-        <aside className="operations-rail">
-          <article className="panel pulse-status">
-            <PanelHeader
-              eyebrow="FLEET COMPOSITION"
-              title="Current operating state"
-              meta="As of 09:42:18 SAST"
-              action={
-                <button
-                  className="icon-button"
-                  aria-label="Operating state controls"
-                >
-                  <SlidersHorizontal />
-                </button>
-              }
-            />
-            <div className="donut-row">
-              <div className="donut">
-                <b>184</b>
-                <span>reporting</span>
-              </div>
-              <div className="legend">
-                <p>
-                  <i className="blue" />
-                  In transit <b>128</b>
-                </p>
-                <p>
-                  <i className="green" />
-                  Idle / ready <b>41</b>
-                </p>
-                <p>
-                  <i className="amber" />
-                  Attention <b>7</b>
-                </p>
-                <p>
-                  <i className="gray" />
-                  Service <b>8</b>
-                </p>
-              </div>
-            </div>
-            <div className="distribution">
-              <i style={{ width: "69.6%" }} />
-              <i style={{ width: "22.3%" }} />
-              <i style={{ width: "3.8%" }} />
-              <i style={{ width: "4.3%" }} />
-            </div>
-            <div className="axis">
-              <span>0</span>
-              <span>184 connected assets</span>
-              <span>188 registered</span>
-            </div>
-          </article>
-          <article className="panel ops-brief">
-            <PanelHeader
-              eyebrow="SHIFT BRIEF"
-              title="Operational findings"
-              meta="Explainable conditions · not automated decisions"
-            />
-            <div>
-              <Route />
-              <p>
-                <b>N3 corridor variance</b>
-                <span>
-                  11 assets slowed 8–17 min. Evidence: live speed below 30-day
-                  Tuesday baseline.
-                </span>
-                <small>
-                  Confidence 94% · Suggested: protect Durban dock windows
-                </small>
-              </p>
-            </div>
-            <div>
-              <Route />
-              <p>
-                <b>Western Cape capacity</b>
-                <span>
-                  Trailer utilization is 6.4 pp below target across 14
-                  departures.
-                </span>
-                <small>
-                  Confidence 89% · Suggested: review consolidation plan
-                </small>
-              </p>
-            </div>
-          </article>
-        </aside>
-      </section>
-      <section className="exception-zone panel">
-        <PanelHeader
-          eyebrow="EXCEPTION-FIRST WORK QUEUE"
-          title="Incidents requiring control-room action"
-          meta="Ranked by severity, SLA exposure and downstream route impact"
-          action={
-            <button
-              className="text-button"
-              onClick={() => onNavigate("vehicles")}
-            >
-              View all 7
-            </button>
-          }
-        />
-        <ExceptionQueue
-          items={exceptions}
-          onOpen={(id) => onNavigate("detail", id)}
-        />
-      </section>
-      <section className="analysis-band">
-        <article className="panel">
-          <PanelHeader
-            eyebrow="OPERATING TREND · 7 DAYS"
-            title="Utilization against national target"
-            meta="Daily weighted average · target 80%"
-            action={
-              <div className="range">
-                {["Current shift", "7 days", "30 days"].map((item) => (
-                  <button
-                    key={item}
-                    className={period === item ? "selected" : ""}
-                    onClick={() => setPeriod(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            }
-          />
-          <TrendChart />
-          <div className="chart-legend">
-            <span>
-              <i /> Utilization
-            </span>
-            <span>
-              <i className="target-line" /> 80% target
-            </span>
-            <b>78.4% current · 1.6 pp gap</b>
-          </div>
-        </article>
-        <article className="panel depot-status">
-          <PanelHeader
-            eyebrow="REGIONAL READINESS"
-            title="Depot operating position"
-            meta="Availability / outbound load"
-          />
-          {[
-            ["Gauteng", "98.6%", "42 / 48"],
-            ["KwaZulu-Natal", "97.1%", "28 / 32"],
-            ["Western Cape", "96.8%", "21 / 27"],
-            ["Limpopo", "98.2%", "17 / 19"],
-          ].map(([name, health, load]) => (
-            <div key={name}>
-              <b>{name}</b>
-              <span>{health}</span>
-              <i>
-                <i style={{ width: health }} />
-              </i>
-              <small>{load} routes</small>
-            </div>
-          ))}
-        </article>
-      </section>
-      <DataHealth />
-    </div>
-  );
+export function TripState({ trip }: { trip: Trip }) {
+  if (trip.status === 'CLOSED') return <span className="nowrap">Ended {formatDateTime(trip.endTime)}</span>;
+  // An open trip whose tracker went silent has not been seen to end: say when it was last seen, not "in progress".
+  if (trip.trackerOffline) return <StatusPill tone="critical">Tracker offline · last seen {formatDateTime(trip.endTime)}</StatusPill>;
+  return <StatusPill tone="blue">In progress</StatusPill>;
 }

@@ -1,23 +1,135 @@
-import { useState, type ReactNode } from 'react';
-import { ArrowLeft, BatteryCharging, Check, Clock3, FileText, Fuel, Gauge, Package, Phone, Radio, Route, ShieldAlert, Thermometer, Users, Wrench } from 'lucide-react';
-import type { Page } from '../../app/App';
-import { vehicles } from '../../data/fleet';
-import { Confidence, PanelHeader, StatusBadge } from '../../components/Analytics';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Pencil } from 'lucide-react';
+import { api, query } from '../../api/client';
+import type { FleetEvent, Path, Reading, Telemetry, Trip, Vehicle } from '../../api/types';
+import type { Navigate } from '../../app/App';
+import { canEdit, useLive, useLoad, useNow, useSession } from '../../app/state';
 import { MapView } from '../../components/MapView';
+import { DataTable, KeyValues, Loaded, Notice, PageHeader, Segments, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
+import { TripState } from '../dashboard/Dashboard';
+import { VehicleForm } from '../fleet/FleetView';
+import {
+  EVENT_LABEL, STATUS_LABEL, STATUS_TONE, eventEvidence, eventTone, formatAgo, formatDateTime, formatDistance, formatDuration,
+  formatPlace, formatSpeed, secondsBetween,
+} from '../../lib/format';
 
-function TruckArt({ id }: { id: string }) { return <svg className="truck-art" viewBox="0 0 480 150" role="img" aria-label={`Side silhouette of truck ${id}`}><path d="M30 40h285v72H30z"/><path d="M318 58h75l37 35v19H318z"/><path className="window" d="M341 65h43l25 27h-68z"/><path d="M18 112h427v12H18z"/>{[85,275,355,414].map(x => <g key={x}><circle cx={x} cy="124" r="18"/><circle className="hub" cx={x} cy="124" r="7"/></g>)}</svg>; }
-function Summary({ icon, label, value, sub }: { icon: ReactNode; label: string; value: string; sub: string }) { return <div className="summary-row"><i>{icon}</i><span>{label}<b>{value}</b><small>{sub}</small></span></div>; }
-function TelemetryCell({ label,value,context,tone='normal' }: {label:string;value:string;context:string;tone?:string}) { return <div className={`telemetry-cell ${tone}`}><span>{label}</span><b>{value}</b><small>{context}</small><i><i/></i></div>; }
+const READING_LABEL: Record<string, string> = {
+  mileage: 'Mileage', engineTime: 'Engine time', fuelLevel: 'Fuel level', fuelLevelPercent: 'Fuel level', fuelUsed: 'Fuel used',
+  fuelRate: 'Fuel rate', engineSpeed: 'Engine speed', vehicleSpeed: 'Vehicle speed (engine)', acceleratorPedal: 'Accelerator pedal',
+  coolantTemperature: 'Coolant temperature', supplyVoltage: 'Supply voltage',
+};
 
-export function VehicleDetail({ vehicleId, onNavigate }: { vehicleId: string; onNavigate: (page: Page, id?: string) => void }) {
-  const [tab, setTab] = useState('Live overview'); const [acknowledged, setAcknowledged] = useState(false); const vehicle = vehicles.find(v => v.id === vehicleId) ?? vehicles[0]; const seed = Math.max(0,vehicles.indexOf(vehicle)); const load = Math.max(38, vehicle.utilization); const attention=vehicle.status==='Attention';
-  const route = vehicle.route.includes('→') ? vehicle.route : `${vehicle.route} operations`;
-  return <div className="content reveal detail-page asset-command"><section className="asset-command-header"><button className="back icon-button" onClick={() => onNavigate('vehicles')} aria-label="Back to fleet"><ArrowLeft/></button><div className="asset-identity"><p className="eyebrow">ASSET COMMAND / LIVE MISSION</p><h1>{vehicle.id} <StatusBadge value={vehicle.status}/></h1><p>{vehicle.type} · {vehicle.name} · <b>{route}</b></p></div><div className="asset-state"><span>LAST TELEMETRY<b>09:42:00 · 18 sec</b></span><span>POSITION CONFIDENCE<b className={attention?'risk-value':''}>{attention?'86':'98'}% · Netstar GPS</b></span><span>DRIVER<b>{vehicle.driver}</b></span></div><div className="detail-actions"><a href="tel:+27115550148" className="secondary-button call-driver" aria-label={`Call driver ${vehicle.driver}`}><Phone/> <span>Call driver</span></a><button className="primary" onClick={() => setTab('Telemetry')}>Open telemetry</button></div></section>
-    <div className="tabs operational-tabs" role="tablist" aria-label="Vehicle workspace">{['Live overview','Telemetry','Maintenance','Documents'].map(item => <button role="tab" aria-selected={item === tab} className={item === tab ? 'selected' : ''} onClick={() => setTab(item)} key={item}>{item}</button>)}</div>
-    {tab !== 'Live overview' ? <ModulePanel tab={tab} vehicleId={vehicle.id} onReturn={() => setTab('Live overview')}/> : <><section className="telemetry-band" aria-label="Live vehicle telemetry instrumentation"><TelemetryCell label="SPEED" value={`${vehicle.status==='In transit'?86-seed*3:0} km/h`} context="Limit 100 · stable"/><TelemetryCell label="FUEL" value={`${vehicle.fuel}%`} context={vehicle.fuel<25?'Below 25% reserve':'Range 624 km'} tone={vehicle.fuel<25?'critical':'normal'}/><TelemetryCell label="LOAD" value={`${load}%`} context="Target 70–85%"/><TelemetryCell label="ENGINE" value={`${vehicle.status==='Service'?74:91-seed} °C`} context="Normal 70–105 °C"/><TelemetryCell label="RANGE" value={`${Math.max(54,624-seed*78)} km`} context="Route reserve +86 km"/><TelemetryCell label="SIGNAL / SOURCE" value={`${98-seed}%`} context="Netstar · GPS + CAN" tone={attention?'warning':'normal'}/></section>
-    <div className="detail-layout"><aside className="vehicle-rail"><article className="truck-card"><div className="load"><span>CURRENT LOAD</span><b>{load}%</b><small>18,400 kg · sealed general freight</small></div><TruckArt id={vehicle.id}/><div className="load-track"><i style={{width:`${load}%`}}/></div></article><article className="summary"><PanelHeader eyebrow="MISSION ASSIGNMENT" title="Asset & crew"/><Summary icon={<Users/>} label="Driver" value={vehicle.driver} sub={`${(4.9-seed*.1).toFixed(1)} safety rating · shift compliant`}/><Summary icon={<Route/>} label="Dispatch plan" value={route} sub={`${620-seed*37} km · trip FP-81124`}/><Summary icon={<Package/>} label="Manifest" value={`${18_400-seed*520} kg`} sub="Seal verified · 09:38 SAST"/></article><article className="signal-panel"><Radio/><div><span>TELEMETRY CHANNEL</span><b>Streaming · 18 sec latency</b><small>GPS 98% · CAN 100% · provider SLA normal</small></div></article></aside>
-      <section className="tracking"><PanelHeader eyebrow="ACTIVE CORRIDOR / ROUTE CONTROL" title={route} meta={`Trip FP-81124 · adherence ${attention?'86% · deviation active':'98% · on plan'}`} action={<div className="eta"><span>CONTROL ETA</span><b>{vehicle.eta}</b><small className={attention?'risk-value':''}>{attention?'+36 min variance':'± 4 min · within target'}</small></div>}/><div className="route-context"><Confidence value={attention?86:98}/><span><i className="route-swatch"/> Live trace · 09:42</span><span><i className="target-swatch"/> Planned corridor</span><span><i className="geo-swatch"/> Geofence</span></div><MapView items={[vehicle]} detail/><div className="map-status-bar"><span>LAST KNOWN: N3 SOUTH · -26.5318, 28.3562</span><b>{attention?'14.2 KM OFF CORRIDOR':'ON APPROVED CORRIDOR'}</b><span>ETA VARIANCE {attention?'+36 MIN':'+04 MIN'}</span></div><div className="tracking-bottom"><div className="timeline"><PanelHeader title="Mission timeline" meta={`${416-seed*21} km remaining · 4 controlled stops`}/>{[['Johannesburg DC','Departed · 07:13','done'],['Heidelberg checkpoint','Passed · 08:06','done'],['Harrismith service stop','Expected · 11:15','active'],['Durban distribution hub',`ETA · ${vehicle.eta}`,'']].map(([a,b,c]) => <div className={`stop ${c}`} key={a}><i/><div><b>{a}</b><small>{b}</small></div>{c==='active'&&<span>NEXT · GEOFENCE 2</span>}</div>)}</div><div className="event-feed structured-events"><PanelHeader title="Exception & event log" meta="Source-normalized · newest first" action={<Clock3/>}/>{attention&&<div className={`command-event critical-event ${acknowledged?'acknowledged':''}`}><ShieldAlert/><p><b>Fuel reserve threshold breached</b><small>09:20 · predicted range · confidence 96%</small><span>{acknowledged?'Acknowledged by N. Maseko':'SLA 08 min remaining · owner N. Maseko'}</span></p><button onClick={()=>setAcknowledged(true)} disabled={acknowledged}>{acknowledged?<><Check/> Acknowledged</>:'Acknowledge'}</button></div>}<div><i className="ok"/><p><b>Speed normalized</b><small>09:40 · CAN bus · confirmed</small></p></div><div><i/><p><b>Heidelberg geofence entered</b><small>09:24 · GPS · confidence 98%</small></p></div><div><i/><p><b>Driver check-in</b><small>09:00 · dispatch · all clear</small></p></div></div></div></section></div></>}
+/** Readings arrive in base units (m, min, mV); show them in the units people use. */
+function readingValue(reading: Reading): string {
+  if (typeof reading.value !== 'number') return String(reading.value ?? '');
+  let value = reading.value;
+  let unit = reading.unit;
+  if (unit === 'm' && Math.abs(value) >= 1000) { value /= 1000; unit = 'km'; }
+  else if (unit === 'min' && Math.abs(value) >= 120) { value /= 60; unit = 'h'; }
+  else if (unit === 'mV') { value /= 1000; unit = 'V'; }
+  const text = Math.abs(value) >= 1000 ? Math.round(value).toLocaleString('en-GB') : Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return `${text} ${unit}`.trim();
+}
+
+type Period = '24h' | '7d';
+
+export function VehicleDetail({ vehicleId, onNavigate }: { vehicleId: number; onNavigate: Navigate }) {
+  const user = useSession().user!;
+  const live = useLive();
+  const now = useNow();
+  const [period, setPeriod] = useState<Period>('24h');
+  const [editing, setEditing] = useState(false);
+  const vehicle = live.byId.get(vehicleId);
+  const record = useLoad(() => api.get<Vehicle>(`/vehicles/${vehicleId}`), [vehicleId]);
+  // Read again when a new record arrives, at most as often as the stream delivers one.
+  const telemetry = useLoad(() => api.get<Telemetry>(`/vehicles/${vehicleId}/telemetry`), [vehicleId, vehicle?.deviceTime]);
+  const range = useMemo(() => {
+    const to = new Date();
+    return { from: new Date(to.getTime() - (period === '24h' ? 24 : 168) * 3_600_000).toISOString(), to: to.toISOString() };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, vehicle?.statusSince]);
+  const path = useLoad(() => api.get<Path>(`/vehicles/${vehicleId}/positions${query({ ...range, maxPoints: 1500 })}`), [vehicleId, range]);
+  const trips = useLoad(() => api.get<Trip[]>(`/trips${query({ vehicleId, limit: 20 })}`), [vehicleId, vehicle?.statusSince]);
+  const events = useLoad(() => api.get<FleetEvent[]>(`/events${query({ vehicleId, limit: 20 })}`), [vehicleId, vehicle?.statusSince]);
+
+  if (!vehicle) {
+    return <div className="content reveal module-page">
+      {live.stream === 'live' && live.updatedAt
+        ? <Notice kind="empty" title="Vehicle not found" action={<button className="secondary-button" onClick={() => onNavigate('vehicles')}>Back to the fleet</button>}>
+            It may have been archived, or it belongs to another organisation.</Notice>
+        : <Notice kind="loading" title="Loading the vehicle…"/>}
+    </div>;
+  }
+
+  const available = telemetry.data?.readings.filter(reading => reading.available) ?? [];
+  const moving = vehicle.status === 'MOVING' || vehicle.status === 'IDLING';
+
+  return <div className="content reveal module-page">
+    <PageHeader eyebrow="VEHICLE"
+      title={<><button className="back icon-button" onClick={() => onNavigate('vehicles')} aria-label="Back to the fleet"><ArrowLeft/></button> {vehicle.regNo} <StatusPill tone={STATUS_TONE[vehicle.status]}>{STATUS_LABEL[vehicle.status]}</StatusPill></>}
+      summary={<>{[vehicle.make, vehicle.model, vehicle.year, vehicle.name].filter(Boolean).join(' · ') || 'No details recorded'}
+        {vehicle.statusSince && <> · {STATUS_LABEL[vehicle.status].toLowerCase()} since {formatDateTime(vehicle.statusSince)}</>}</>}
+      actions={canEdit(user.role) && record.data && <button className="secondary-button" onClick={() => setEditing(true)}><Pencil/> Edit</button>}/>
+
+    <section className="telemetry-band" aria-label="Latest record">
+      <Cell label="SPEED" value={moving ? formatSpeed(vehicle.speedKmh) : '0 km/h'} context={`Limit ${record.data?.speedLimitKmh ?? vehicle.speedLimitKmh ?? 'organisation default'}${record.data?.speedLimitKmh ?? vehicle.speedLimitKmh ? ' km/h' : ''}`}/>
+      <Cell label="IGNITION" value={vehicle.ignition == null ? 'No reading' : vehicle.ignition ? 'On' : 'Off'} context={vehicle.deviceModel ? `Tracker ${vehicle.deviceModel}` : 'No tracker fitted'}/>
+      <Cell label="DRIVER" value={vehicle.driverName ?? (vehicle.driverTag ? `Tag ${vehicle.driverTag}` : 'No tag presented')} context={vehicle.driverName && vehicle.driverTag ? `Tag ${vehicle.driverTag}` : vehicle.driverTag ? 'Tag not assigned to a driver' : 'From the driver tag reader'}/>
+      <Cell label="LAST RECORD" value={vehicle.deviceTime ? formatAgo(vehicle.deviceTime, now) : 'Never'} context={vehicle.deviceTime ? formatDateTime(vehicle.deviceTime) : 'Nothing received yet'} tone={vehicle.status === 'OFFLINE' ? 'critical' : 'normal'}/>
+      <Cell label="POSITION" value={formatPlace(vehicle.lat, vehicle.lon)} context={vehicle.fixTime ? `GPS fix ${formatAgo(vehicle.fixTime, now)}` : 'No valid GPS fix yet'} tone={vehicle.status === 'NO_GPS' ? 'warning' : 'normal'}/>
+    </section>
+
+    <section className="module-layout">
+      <WorkspacePanel className="module-primary" eyebrow="WHERE IT HAS BEEN" title={period === '24h' ? 'Last 24 hours' : 'Last 7 days'}
+        meta={path.data ? `${path.data.total.toLocaleString('en-GB')} GPS fixes${path.data.bucketSeconds ? ` · drawn as one per ${formatDuration(path.data.bucketSeconds)}` : ''}` : 'Loading the path…'}
+        action={<Segments<Period> label="Period" value={period} onChange={setPeriod} items={[{ value: '24h', label: '24 hours' }, { value: '7d', label: '7 days' }]}/>}>
+        <MapView label={`Path and position of ${vehicle.regNo}`} vehicles={[vehicle]} path={path.data?.points} tall fitKey={`${vehicleId}|${period}|${path.data ? 'path' : 'none'}`}/>
+        {path.error && <p className="footnote">The path could not be loaded: {path.error}</p>}
+      </WorkspacePanel>
+
+      <aside className="module-detail">
+        <WorkspacePanel eyebrow="ENGINE DATA" title="Readings this vehicle delivers"
+          meta={telemetry.data?.recordTime ? `Newest record ${formatDateTime(telemetry.data.recordTime)}` : undefined}>
+          <Loaded state={telemetry}>{() => available.length === 0
+            ? <Notice kind="empty" title="No engine readings">{vehicle.deviceModel === 'FMC150'
+                ? 'The tracker has not delivered engine (CAN) readings from this vehicle.'
+                : vehicle.deviceModel ? 'This tracker model reads position, ignition and supply voltage only.' : 'No tracker is fitted.'}</Notice>
+            : <KeyValues items={available.map(reading => [READING_LABEL[reading.name] ?? reading.name,
+                <span title={reading.seenAt ? `Last seen ${formatDateTime(reading.seenAt)}` : undefined}>{readingValue(reading)}</span>])}/>}</Loaded>
+        </WorkspacePanel>
+
+        <WorkspacePanel eyebrow="EVENTS" title="Latest events" meta="Last seven days">
+          <Loaded state={events}>{list => list.length === 0 ? <Notice kind="empty" title="No events"/>
+            : <div className="event-list">{list.slice(0, 8).map(event => <div key={event.id} className={`event-row tone-${eventTone(event.type)}`}>
+                <div className="event-main"><b>{EVENT_LABEL[event.type]}</b>
+                  <small>{formatDateTime(event.startTime)} · {eventEvidence(event) || 'no further detail'}{event.acknowledgedAt ? ' · acknowledged' : ''}</small></div>
+              </div>)}</div>}</Loaded>
+        </WorkspacePanel>
+      </aside>
+    </section>
+
+    <WorkspacePanel eyebrow="TRIPS" title="Trips of this vehicle" meta="Last seven days, newest first">
+      <Loaded state={trips}>{list => <DataTable label="Trips of this vehicle" headers={['Started', 'Driver', 'Duration', 'Distance', 'Top speed', 'Idle', 'State']}
+        onSelect={id => onNavigate('trips', Number(id))}
+        empty={<Notice kind="empty" title="No trips in the last seven days"/>}
+        rows={list.map(trip => ({
+          id: trip.id,
+          cells: [
+            formatDateTime(trip.startTime),
+            trip.driverName ?? (trip.driverTag ? <span className="mono">Tag {trip.driverTag}</span> : <span className="muted">No tag</span>),
+            formatDuration(secondsBetween(trip.startTime, trip.endTime)),
+            formatDistance(trip.distanceM),
+            `${Math.round(trip.maxSpeedKmh)} km/h`,
+            formatDuration(trip.idleS),
+            <TripState trip={trip}/>,
+          ],
+        }))}/>}</Loaded>
+    </WorkspacePanel>
+
+    {editing && record.data && <VehicleForm vehicle={record.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); record.reload(); }}/>}
   </div>;
 }
 
-function ModulePanel({ tab, vehicleId, onReturn }: { tab: string; vehicleId: string; onReturn: () => void }) { const Icon = tab==='Telemetry'?Gauge:tab==='Maintenance'?Wrench:FileText; const copy=tab==='Telemetry'?'Live channels are healthy. Speed, fuel, temperature and electrical readings are normalized against the latest observation window.':tab==='Maintenance'?'No critical work order is open. The next forecast window uses distance, engine hours and recent fault history.':'Registration, operating permit, inspection certificate and cargo manifest are available for API handoff.'; return <article className="panel vehicle-module-placeholder"><div className="module-icon"><Icon/></div><p className="eyebrow">{vehicleId} · {tab.toUpperCase()}</p><h2>{tab} workspace</h2><p>{copy}</p><dl><div><dt>Data freshness</dt><dd>18 seconds</dd></div><div><dt>Source</dt><dd>Netstar telemetry</dd></div><div><dt>Confidence</dt><dd>98%</dd></div></dl><button className="secondary-button" onClick={onReturn}>Return to live overview</button></article>; }
+function Cell({ label, value, context, tone = 'normal' }: { label: string; value: string; context: string; tone?: 'normal' | 'warning' | 'critical' }) {
+  return <div className={`telemetry-cell ${tone}`}><span>{label}</span><b>{value}</b><small>{context}</small></div>;
+}

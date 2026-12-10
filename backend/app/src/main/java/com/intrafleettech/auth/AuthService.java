@@ -53,14 +53,15 @@ public class AuthService {
         this.dummyHash = passwords.encode("not-a-real-password-" + UUID.randomUUID());
     }
 
-    public record UserView(long id, Long tenantId, String email, String displayName, Role role) {
+    public record UserView(long id, Long tenantId, String tenantName, String email, String displayName, Role role) {
     }
 
     public record TokenPair(String accessToken, Instant accessTokenExpiresAt, String refreshToken, UserView user) {
     }
 
     private record UserRow(long id, Long tenantId, String email, String displayName, String passwordHash, Role role,
-                           String status, OffsetDateTime lockedUntil, String tenantStatus, int tokenVersion) {
+                           String status, OffsetDateTime lockedUntil, String tenantStatus, int tokenVersion,
+                           String tenantName) {
     }
 
     public TokenPair login(String email, String password, String clientAddress) {
@@ -261,18 +262,18 @@ public class AuthService {
 
     private static final String USER_SELECT = """
             SELECT u.id, u.tenant_id, u.email, u.display_name, u.password_hash, u.role, u.status,
-                   u.locked_until, t.status AS tenant_status, u.token_version
+                   u.locked_until, t.status AS tenant_status, u.token_version, t.name AS tenant_name
             FROM app_user u LEFT JOIN tenant t ON t.id = u.tenant_id""";
 
     private static UserRow mapUser(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         return new UserRow(rs.getLong("id"), rs.getObject("tenant_id", Long.class), rs.getString("email"),
                 rs.getString("display_name"), rs.getString("password_hash"), Role.valueOf(rs.getString("role")),
                 rs.getString("status"), rs.getObject("locked_until", OffsetDateTime.class),
-                rs.getString("tenant_status"), rs.getInt("token_version"));
+                rs.getString("tenant_status"), rs.getInt("token_version"), rs.getString("tenant_name"));
     }
 
     private static UserView view(UserRow user) {
-        return new UserView(user.id(), user.tenantId(), user.email(), user.displayName(), user.role());
+        return new UserView(user.id(), user.tenantId(), user.tenantName(), user.email(), user.displayName(), user.role());
     }
 
     private static OffsetDateTime at(Instant instant) {

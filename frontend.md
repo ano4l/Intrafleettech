@@ -1,5 +1,11 @@
 # Fourth Pillar frontend system
 
+> **Status (2026-12-10).** This document describes the visual language Intrafleettech inherited from the Fourth
+> Pillar design: tokens, type, spacing, panels, tables and map styling still apply. The product sections below
+> describe the original sample-data screens; the screens that exist now (live fleet, trips, drivers, events, users,
+> clients, trackers) and the file layout are listed in `frontend/README.md`. Maintenance, fuel, analytics, reports
+> and AI insights are not part of the pilot.
+
 ## Product boundary
 
 Fourth Pillar is the fleet intelligence and operations layer. Netstar, or an equivalent telematics provider, supplies vehicle and location telemetry; Fourth Pillar interprets it to coordinate vehicles, drivers, routes, maintenance, fuel exposure, reports, and predictive conditions. The interface does not imply that Fourth Pillar manufactures tracking hardware.

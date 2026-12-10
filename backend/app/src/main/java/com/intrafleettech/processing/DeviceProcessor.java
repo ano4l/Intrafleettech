@@ -73,6 +73,7 @@ public class DeviceProcessor {
     private final ObjectMapper json;
     private final MeterRegistry meters;
     private final Duration rewindQuiet;
+    private final Duration rewindMaxWait;
     private final Duration checkpointEvery;
     private final int pageSize;
 
@@ -82,6 +83,7 @@ public class DeviceProcessor {
         this.meters = meters;
         IftProperties.Processing processing = properties.processing();
         this.rewindQuiet = processing == null || processing.rewindQuiet() == null ? Duration.ofSeconds(30) : processing.rewindQuiet();
+        this.rewindMaxWait = processing == null || processing.rewindMaxWait() == null ? Duration.ofMinutes(2) : processing.rewindMaxWait();
         this.checkpointEvery = processing == null || processing.checkpointEvery() == null ? Duration.ofHours(1) : processing.checkpointEvery();
         this.pageSize = processing == null || processing.pageSize() <= 0 ? 5_000 : processing.pageSize();
     }
@@ -119,7 +121,8 @@ public class DeviceProcessor {
                             Instant lastCheckpoint, long generation) {
     }
 
-    private record Arrived(long count, Long maxSeq, Instant lastInsert, Instant firstServerTime, Instant dbNow) {
+    private record Arrived(long count, Long maxSeq, Instant firstInsert, Instant lastInsert, Instant firstServerTime,
+                           Instant dbNow) {
     }
 
     private record Key(Instant time, int event) {
@@ -156,11 +159,13 @@ public class DeviceProcessor {
                 .param("d", deviceId)
                 .query((rs, n) -> new Request(rs.getLong("id"), instant(rs, "from_time"))).list();
         Arrived arrived = db.jdbc().sql("""
-                        SELECT count(*) AS n, max(ingest_seq) AS max_seq, max(inserted_at) AS last_insert,
+                        SELECT count(*) AS n, max(ingest_seq) AS max_seq, min(inserted_at) AS first_insert,
+                               max(inserted_at) AS last_insert,
                                min(server_time) AS first_server_time, now() AS db_now
                         FROM position WHERE device_id = :d AND ingest_seq > :seq""")
                 .param("d", deviceId).param("seq", row.lastSeq())
-                .query((rs, n) -> new Arrived(rs.getLong("n"), (Long) rs.getObject("max_seq"), instant(rs, "last_insert"),
+                .query((rs, n) -> new Arrived(rs.getLong("n"), (Long) rs.getObject("max_seq"), instant(rs, "first_insert"),
+                        instant(rs, "last_insert"),
                         instant(rs, "first_server_time"), instant(rs, "db_now")))
                 .single();
         boolean versionOk = row.version() == EngineState.VERSION;
@@ -198,8 +203,11 @@ public class DeviceProcessor {
         boolean rewind = hasFrontier && (late || requested || !versionOk);
 
         // A backlog arrives in bursts, and each burst would rewind again: wait until the tracker has been quiet.
+        // Not for ever: a tracker that reports more often than the quiet period never goes quiet, and while the
+        // run is put off nothing of that tracker is processed, its in-order positions included.
         if (rewind && !requested && versionOk && !now && arrived.lastInsert() != null
-                && arrived.lastInsert().plus(rewindQuiet).isAfter(arrived.dbNow())) {
+                && arrived.lastInsert().plus(rewindQuiet).isAfter(arrived.dbNow())
+                && arrived.firstInsert().plus(rewindMaxWait).isAfter(arrived.dbNow())) {
             return Result.DEFERRED;
         }
 

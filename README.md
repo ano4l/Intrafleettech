@@ -1,46 +1,92 @@
-# Fourth Pillar
+# Intrafleettech
 
-Fourth Pillar is a fleet-intelligence workspace that consumes vehicle telemetry from providers such as Netstar and turns it into operational tools for tracking, routes, maintenance, fuel, analytics, reporting, and predictive insights.
+Fleet tracking as a service for client fleets in Zimbabwe. Teltonika FMC920 and FMC150 trackers report to a Traccar
+gateway; the application stores every record, derives trips and events (overspeed, harsh driving, driver tags,
+unplugged and silent trackers), and shows each client its own vehicles, drivers, trips and events. Clients never see
+each other's data.
 
-## Workspace
+The phased plan, decisions and results are in `progress.md` (kept next to this repository's folder). The user
+interface started from the Fourth Pillar design; its visual language is described in `frontend.md`.
 
-- `frontend/` — React + TypeScript operator interface.
-- `backend/` — Java 21 + Spring Boot API scaffold.
-- `frontend.md` — visual language, page anatomy, and frontend handoff notes.
+## What is in this repository
 
-## Run locally
+- `backend/` — Java 21, Spring Boot. Modules: `codec` (Teltonika Codec 8 / 8 Extended), `simulator` (simulated
+  trackers and driving scenarios), `app` (API, ingest, processing).
+- `frontend/` — React and TypeScript, built with Vite. Live map, trips, drivers, events, and the staff screens for
+  clients and trackers.
+- `deploy/` — the development stack (PostgreSQL with TimescaleDB, Traccar) and the scripts that create its secrets
+  and demonstration data.
 
-Start the API:
+## Run it locally
 
-```powershell
-Set-Location backend
-mvn spring-boot:run
-```
+You need Docker, Java 21 with Maven, Node 20.19 or newer, and Python 3 for the demonstration data.
 
-Start the UI in another terminal:
+1. Create the secrets file and start the database and the tracker gateway:
 
-```powershell
-Set-Location frontend
-npm install
-npm run dev
-```
+   ```powershell
+   deploy/new-env.ps1 -AdminEmail admin@example.test
+   docker compose -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d
+   ```
 
-The API runs on `http://localhost:8080`; Vite serves the UI on `http://localhost:5173`.
+   `deploy/.env` holds the first administrator's password (`IFT_ADMIN_PASSWORD`). If port 5432 is taken, add
+   `IFT_PG_PORT=5433` to the file before starting.
 
-The frontend uses npm-bundled Leaflet with the standard no-key OpenStreetMap raster tile endpoint. No map environment variable is required, but an internet connection is needed at runtime for basemap tiles. Demo route geometry and vehicle positions are checked into the frontend and make no runtime routing or geocoding requests. The public OpenStreetMap tile service is suitable only for this low-traffic demonstration; production must use a contracted tile provider or self-hosted tiles under an appropriate usage policy.
+2. Build and start the application. It reads its settings from the environment; load `deploy/.env` into the shell
+   first:
+
+   ```powershell
+   Get-Content deploy/.env | ForEach-Object { $name, $value = $_ -split '=', 2; Set-Item "env:$name" $value }
+   Set-Location backend
+   mvn -q package -DskipTests
+   java -jar app/target/app-0.1.0-SNAPSHOT.jar
+   ```
+
+   If the database or the application is not on its default port, also set `IFT_DB_URL`, `TRACCAR_DB_URL`
+   (`jdbc:postgresql://localhost:<port>/ift` and `/traccar`) and `PORT`, and point `TRACCAR_FORWARD_URL` in
+   `deploy/.env` at the application's port.
+
+3. Start the user interface:
+
+   ```powershell
+   Set-Location frontend
+   npm ci
+   npm run dev
+   ```
+
+   Vite serves it on `http://localhost:5173` and passes `/api` on to `http://localhost:8080`. For another backend
+   address put `VITE_DEV_API=http://localhost:<port>` in `frontend/.env.development.local`.
+
+4. Optional: create two demonstration clients and drive their trucks with the simulator.
+
+   ```powershell
+   python deploy/seed-demo.py
+   ```
+
+   The script prints one simulator command per truck and writes the demonstration sign-ins to `deploy/.env.demo`.
+   Development only.
 
 ## Verify
 
 ```powershell
 Set-Location backend
-mvn test
+mvn verify
 
 Set-Location ../frontend
 npm run build
 ```
 
-## Deploy the frontend to Vercel
+`mvn verify` starts PostgreSQL and Traccar in containers (Testcontainers), so Docker must be running.
 
-The repository-root `vercel.json` installs and builds the Vite application from `frontend/`, publishes `frontend/dist`, and rewrites application routes to `index.html` so direct SPA URLs work.
+## Frontend settings
 
-Import the repository in Vercel with the repository root left unchanged. No frontend environment variables are required for the current fixture-backed control center. The Spring Boot service is a separate deployment boundary and is not bundled into the Vercel frontend deployment.
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Where the API is when it is not on the page's own origin. Empty means the same origin. |
+| `VITE_MAP_TILE_URL` | Map tile URL template of the contracted provider. |
+| `VITE_MAP_TILE_ATTRIBUTION` | The attribution the provider requires. |
+
+Without `VITE_MAP_TILE_URL` the map uses the public OpenStreetMap tile servers. That is acceptable for development
+only: production needs a contracted tile provider or self-hosted tiles (decision O-5 in `progress.md`).
+
+The root `vercel.json` builds the frontend from `frontend/` as a static site. A static deployment must set
+`VITE_API_BASE_URL`, and the backend's `FRONTEND_ORIGIN` must name the site's origin.

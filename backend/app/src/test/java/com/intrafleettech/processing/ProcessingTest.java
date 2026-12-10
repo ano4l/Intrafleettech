@@ -215,7 +215,17 @@ class ProcessingTest extends IntegrationTest {
         // The backlog. While it is still arriving the rewind waits; once asked to go ahead it runs.
         ingest(longRun);
         assertThat(processor.process(late.deviceId()).outcome()).isEqualTo(DeviceProcessor.Outcome.DEFERRED);
-        DeviceProcessor.Result result = process(late.deviceId());
+        // A tracker that never goes quiet is not put off for ever: once its oldest waiting record has waited
+        // long enough (two minutes), the rewind runs although records are still arriving.
+        systemDb.jdbc().sql("""
+                        UPDATE position SET inserted_at = now() - interval '3 minutes'
+                        WHERE device_id = :d AND (device_time, event_io_id) = (
+                            SELECT device_time, event_io_id FROM position
+                            WHERE device_id = :d AND ingest_seq > (SELECT last_processed_seq FROM device_state WHERE device_id = :d)
+                            ORDER BY ingest_seq LIMIT 1)""")
+                .param("d", late.deviceId()).update();
+        DeviceProcessor.Result result = processor.process(late.deviceId());
+        assertThat(result.outcome()).isEqualTo(DeviceProcessor.Outcome.DONE);
         assertThat(result.rewound()).isTrue();
         assertThat(result.positions()).as("the backlog and everything after it").isGreaterThan(longRun.size());
 

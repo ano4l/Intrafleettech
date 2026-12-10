@@ -1,21 +1,113 @@
 import { useState, type ReactNode } from 'react';
-import { Bell, ChartNoAxesCombined, ChevronRight, FileText, Fuel, LayoutDashboard, Menu, MoreHorizontal, Route, Search, Sparkles, Truck, Users, Wrench, X } from 'lucide-react';
+import {
+  Bell, Building2, ChartNoAxesCombined, ChevronRight, FileText, Fuel, LayoutDashboard, LogOut, Menu, Radio, Route, Search,
+  Sparkles, TriangleAlert, Truck, UserCog, Users, Wrench, X,
+} from 'lucide-react';
 import type { Page } from '../app/App';
+import { logout } from '../api/client';
+import type { Role, User } from '../api/types';
+import { useLive, useNow } from '../app/state';
+import { count, formatAgo, initials } from '../lib/format';
 import { StatusStrip } from './ControlCenter';
 
-const nav: [string, typeof LayoutDashboard, Page][] = [['Overview', LayoutDashboard, 'dashboard'], ['Live fleet', Truck, 'vehicles'], ['Drivers', Users, 'drivers'], ['Routes', Route, 'routes'], ['Maintenance', Wrench, 'maintenance'], ['Fuel & energy', Fuel, 'fuel'], ['Analytics', ChartNoAxesCombined, 'analytics'], ['Reports', FileText, 'reports'], ['AI insights', Sparkles, 'insights']];
-const titles: Partial<Record<Page,string>> = {dashboard:'Command center',vehicles:'Live fleet',drivers:'Driver safety',routes:'Route control',maintenance:'Maintenance planning',fuel:'Fuel & energy',analytics:'Performance analytics',reports:'Reports',insights:'AI insights'};
+type NavItem = { label: string; icon: typeof LayoutDashboard; page: Page; roles?: Role[] };
 
-export function Shell({ page, vehicleId, onNavigate, onSearch, children }: { page: Page; vehicleId: string; onNavigate: (page: Page, id?: string) => void; onSearch: (value: string) => void; children: ReactNode }) {
-  const [drawerOpen, setDrawerOpen] = useState(false); const [noticesOpen, setNoticesOpen] = useState(false);
-  const title = page === 'detail' ? vehicleId : titles[page];
+const clientNav: NavItem[] = [
+  { label: 'Overview', icon: LayoutDashboard, page: 'dashboard' },
+  { label: 'Live fleet', icon: Truck, page: 'vehicles' },
+  { label: 'Trips', icon: Route, page: 'trips' },
+  { label: 'Drivers', icon: Users, page: 'drivers' },
+  { label: 'Events', icon: TriangleAlert, page: 'events' },
+  { label: 'Users', icon: UserCog, page: 'users', roles: ['TENANT_ADMIN'] },
+];
+const staffNav: NavItem[] = [
+  { label: 'Clients', icon: Building2, page: 'clients' },
+  { label: 'Trackers', icon: Radio, page: 'devices' },
+];
+// Designed but not part of the pilot (progress.md P4-7): listed so the scope is visible, never opened with sample numbers.
+const parked: [string, typeof LayoutDashboard][] = [
+  ['Maintenance', Wrench], ['Fuel & energy', Fuel], ['Analytics', ChartNoAxesCombined], ['Reports', FileText], ['AI insights', Sparkles],
+];
+
+const titles: Record<Page, string> = {
+  dashboard: 'Overview', vehicles: 'Live fleet', detail: 'Vehicle', trips: 'Trips', drivers: 'Drivers', events: 'Events',
+  users: 'Users', clients: 'Clients', devices: 'Trackers',
+};
+const roleLabel: Record<Role, string> = {
+  PLATFORM_ADMIN: 'Intrafleettech staff', TENANT_ADMIN: 'Administrator', DISPATCHER: 'Dispatcher', VIEWER: 'Viewer',
+};
+
+export function Shell({ user, page, title, onNavigate, onSearch, children }: {
+  user: User; page: Page; title?: string; onNavigate: (page: Page, id?: number) => void; onSearch: (value: string) => void; children: ReactNode;
+}) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const live = useLive();
+  const now = useNow(10_000);
+  const staff = user.role === 'PLATFORM_ADMIN';
+  const items = (staff ? staffNav : clientNav).filter(item => !item.roles || item.roles.includes(user.role));
   const navigate = (target: Page) => { setDrawerOpen(false); onNavigate(target); };
-  return <div className="app"><aside className={drawerOpen ? 'open' : ''} aria-label="Primary navigation">
-    <div className="brand"><div className="brand-mark" aria-hidden="true">IV</div><div><strong>Fourth Pillar</strong><small>FLEET INTELLIGENCE</small></div><button className="close icon-button" onClick={() => setDrawerOpen(false)} aria-label="Close navigation"><X/></button></div>
-    <div className="tenant"><span>FP</span><div><b>Fourth Pillar Logistics</b><small>South Africa · 6 depots</small></div></div>
-    <nav><p>WORKSPACE</p>{nav.map(([label, Icon, target]) => { const active = page === target || (page === 'detail' && target === 'vehicles'); return <button key={label} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => navigate(target)}><Icon/><span>{label}</span>{label === 'Maintenance' && <em>3</em>}</button>; })}</nav>
-    <div className="sync"><span className="live-dot"/><div><b>Netstar connected</b><small>184 / 188 units reporting</small></div><time>09:42</time></div>
-    <div className="operator"><div className="avatar">NM</div><div><b>Nandi Maseko</b><small>Operations lead</small></div><MoreHorizontal/></div>
-  </aside>{drawerOpen && <button className="scrim" onClick={() => setDrawerOpen(false)} aria-label="Close navigation"/>}<main>
-    <StatusStrip/><header className="workspace-header"><button className="menu icon-button" onClick={() => setDrawerOpen(true)} aria-label="Open navigation"><Menu/></button><div className="breadcrumbs"><span>National operations</span><ChevronRight/><b>{title}</b></div><label className="global-search"><Search/><span className="sr-only">Global fleet search</span><input onKeyDown={e => { if (e.key === 'Enter') onSearch(e.currentTarget.value); }} placeholder="Search asset, driver, route or command"/><kbd>⌘ K</kbd></label><span className="freshness"><i/> Streaming <small>18 sec</small></span><button className="icon-button notification-button" onClick={() => setNoticesOpen(!noticesOpen)} aria-expanded={noticesOpen} aria-label="Notifications, 3 unread"><Bell/><i/></button>{noticesOpen && <div className="notification-popover" role="status"><b>Operational notifications</b><span>3 items require review · 1 critical SLA</span><button onClick={() => { setNoticesOpen(false); navigate('insights'); }}>Open findings queue</button></div>}</header>{children}</main></div>;
+  const summary = live.summary;
+  const reporting = summary ? summary.withTracker - summary.offline - summary.noData : null;
+  const open = summary?.unacknowledgedEvents ?? 0;
+  const streamText = live.stream === 'live' ? 'Live stream connected' : live.stream === 'retrying' ? 'Reconnecting…' : 'Connecting…';
+
+  return <div className="app">
+    <aside className={drawerOpen ? 'open' : ''} aria-label="Primary navigation">
+      <div className="brand">
+        <div className="brand-mark" aria-hidden="true">IF</div>
+        <div><strong>Intrafleettech</strong><small>FLEET TRACKING</small></div>
+        <button className="close icon-button" onClick={() => setDrawerOpen(false)} aria-label="Close navigation"><X/></button>
+      </div>
+      <div className="tenant">
+        <span>{initials(staff ? 'Intrafleettech' : user.tenantName ?? '?')}</span>
+        <div>
+          <b>{staff ? 'Intrafleettech' : user.tenantName}</b>
+          <small>{staff ? 'Platform administration' : summary ? `${summary.vehicles} vehicles · ${summary.withTracker} with a tracker` : 'Loading fleet…'}</small>
+        </div>
+      </div>
+      <nav>
+        <p>{staff ? 'PLATFORM' : 'WORKSPACE'}</p>
+        {items.map(({ label, icon: Icon, page: target }) => {
+          const active = page === target || (page === 'detail' && target === 'vehicles');
+          return <button key={label} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => navigate(target)}>
+            <Icon/><span>{label}</span>{target === 'events' && open > 0 && <em>{open}</em>}
+          </button>;
+        })}
+        {!staff && <>
+          <p>NOT IN PILOT</p>
+          {parked.map(([label, Icon]) => <button key={label} className="parked" disabled title="Not part of the pilot">
+            <Icon/><span>{label}</span>
+          </button>)}
+        </>}
+      </nav>
+      {!staff && <div className="sync">
+        <span className={`live-dot ${live.stream === 'live' ? '' : 'stale'}`}/>
+        <div><b>{streamText}</b><small>{reporting == null ? 'Loading…' : `${reporting} / ${summary!.withTracker} trackers reporting`}</small></div>
+      </div>}
+      <div className="operator">
+        <div className="avatar">{initials(user.displayName)}</div>
+        <div><b>{user.displayName}</b><small>{roleLabel[user.role]}</small></div>
+        <button className="icon-button sign-out" onClick={() => void logout()} aria-label="Sign out" title="Sign out"><LogOut/></button>
+      </div>
+    </aside>
+    {drawerOpen && <button className="scrim" onClick={() => setDrawerOpen(false)} aria-label="Close navigation"/>}
+    <main>
+      <StatusStrip staff={staff}/>
+      <header className="workspace-header">
+        <button className="menu icon-button" onClick={() => setDrawerOpen(true)} aria-label="Open navigation"><Menu/></button>
+        <div className="breadcrumbs"><span>{staff ? 'Platform' : user.tenantName}</span><ChevronRight/><b>{title ?? titles[page]}</b></div>
+        {!staff && <label className="global-search">
+          <Search/><span className="sr-only">Search vehicles</span>
+          <input onKeyDown={event => { if (event.key === 'Enter') onSearch(event.currentTarget.value); }} placeholder="Search registration, vehicle or driver"/>
+        </label>}
+        {!staff && <span className="freshness"><i className={live.stream === 'live' ? '' : 'stale'}/> {live.stream === 'live' ? 'Live' : 'Offline'}
+          <small>{live.updatedAt ? `updated ${formatAgo(new Date(live.updatedAt).toISOString(), now)}` : 'waiting for data'}</small></span>}
+        {!staff && <button className="icon-button notification-button" onClick={() => navigate('events')}
+          aria-label={open ? `${count(open, 'event')} not acknowledged` : 'Events'} title={open ? `${count(open, 'event')} not acknowledged` : 'Events'}>
+          <Bell/>{open > 0 && <i/>}
+        </button>}
+      </header>
+      {children}
+    </main>
+  </div>;
 }

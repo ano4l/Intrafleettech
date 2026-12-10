@@ -1,19 +1,104 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownUp, ChevronRight, Download, Filter, Search, Truck } from 'lucide-react';
-import type { Page } from '../../app/App';
-import { vehicles } from '../../data/fleet';
-import { Confidence, Sparkline, StatusBadge } from '../../components/Analytics';
-import { CommandTools } from '../../components/ControlCenter';
+import { Plus, Search } from 'lucide-react';
+import { api } from '../../api/client';
+import type { Vehicle, VehicleStatus } from '../../api/types';
+import type { Navigate } from '../../app/App';
+import { canEdit, useAction, useLive, useNow, useSession } from '../../app/state';
+import { MapView } from '../../components/MapView';
+import { DataTable, Dialog, ErrorLine, Field, Notice, PageHeader, Segments, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
+import { STATUS_LABEL, STATUS_TONE, formatAgo, formatPlace, formatSpeed } from '../../lib/format';
 
-export function FleetView({ query, onQueryChange, onNavigate }: { query: string; onQueryChange: (value: string) => void; onNavigate: (page: Page, id?: string) => void }) {
-  const [filter, setFilter] = useState('All'); const [sort, setSort] = useState<'id'|'risk'>('id'); const [filtersOpen, setFiltersOpen] = useState(false);
-  const list = useMemo(() => vehicles.filter(v => (filter === 'All' || v.status === filter) && `${v.id} ${v.name} ${v.driver} ${v.route}`.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='risk' ? (a.status==='Attention'?-1:1) - (b.status==='Attention'?-1:1) : a.id.localeCompare(b.id)), [query, filter, sort]);
-  const clear = () => { setFilter('All'); onQueryChange(''); };
-  return <div className="content reveal fleet-page enterprise-fleet"><section className="briefing-header"><div><p className="eyebrow">OPERATIONS GRID / CONNECTED ASSETS</p><h1>National fleet control</h1><p><b>{list.length} visible assets</b> · 184 connected · 4 delayed telemetry sources · snapshot 09:42:18 SAST</p></div><CommandTools action={<button className="secondary-button" disabled title="Export service not connected"><Download/> Export</button>}/></section>
-    <section className="fleet-summary" aria-label="Fleet directory summary"><div><span>Available</span><b>177</b><small>94.1% of registered · target 96%</small></div><div><span>Average utilization</span><b>78.4%</b><Sparkline values={[62,66,64,71,74,76,78]} label="Average fleet utilization trend"/></div><div><span>Telemetry quality</span><b>97.8%</b><Confidence value={98}/></div><div className="risk"><span>Exception queue</span><b>07</b><small>3 require ownership today</small></div></section>
-    <article className="panel table-panel operational-table"><header className="grid-header"><div><span className="kicker">LIVE OPERATIONS GRID</span><h2>Vehicle directory</h2><small>National · all depots · sorted by {sort === 'risk' ? 'exception exposure' : 'asset identifier'}</small></div><span className="table-freshness"><i/> STREAMING · 18 SEC LATENCY</span></header><div className="table-toolbar"><label><Search/><span className="sr-only">Search fleet</span><input value={query} onChange={e => onQueryChange(e.target.value)} placeholder="Search registration, driver or route"/></label><div className={`filters ${filtersOpen?'filters-open':''}`} aria-label="Vehicle status filter">{['All','In transit','Idle','Attention','Service'].map(item => <button className={filter === item ? 'selected' : ''} aria-pressed={filter === item} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div><button className="filter-trigger" onClick={()=>setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}><Filter/> Filters <span>{filter==='All'?'':1}</span></button><button className="sort-button" onClick={()=>setSort(sort==='id'?'risk':'id')}><ArrowDownUp/> Sort: {sort==='id'?'Asset':'Risk'}</button></div>
-      <div className="mobile-scroll-cue">Swipe horizontally to inspect route, telemetry and risk <ChevronRight/></div><div className="table-scroll"><div className="fleet-table operations-grid" role="table" aria-label="Live fleet"><div className="tr th" role="row"><span><button onClick={()=>setSort('id')}>Vehicle <ArrowDownUp/></button></span><span>Driver / signal</span><span>Live route / adherence</span><span>Telemetry</span><span>Utilization</span><span>Risk / exception</span><span>Status</span></div>{list.map((v, index) => { const risk=v.status==='Attention'?86:v.status==='Service'?58:Math.max(12,27-index*2); return <button className={`tr ${v.status==='Attention'?'risk-row':''}`} role="row" key={v.id} onClick={() => onNavigate('detail', v.id)} aria-label={`Open ${v.id}, ${v.status}`}><span className="veh-cell"><i><Truck/></i><b>{v.id}<small>{v.type}</small></b></span><span><b>{v.driver}</b><small>Signal {97-index}% · Netstar</small></span><span><b>{v.route}</b><small>{v.status==='Attention'?'86% · 14.2 km deviation':'98% · on corridor'} · ETA {v.eta}</small></span><span><b className="mono">{18+index*7} sec</b><small>last fix · GPS {96-index}%</small></span><span><b>{v.utilization}%</b><i className="progress"><i style={{width:`${v.utilization}%`}}/></i><small>{v.utilization>=80?'above target':'target 80%'}</small></span><span><b className={risk>70?'risk-value':''}>{risk} / 100</b><small>{v.status==='Attention'?'Fuel reserve · open':'No active exception'}</small></span><StatusBadge value={v.status}/></button>})}</div></div>
-      {!list.length && <div className="empty"><Search/><h3>No matching assets</h3><p>Adjust the query or status filter to widen the current operational scope.</p><button onClick={clear}>Clear filters</button></div>}
-      <footer className="table-footer"><span>Showing {list.length} of {vehicles.length} loaded assets</span><span>Source: Netstar + dispatch plan · observation window 09:41:31–09:42:18</span></footer>
-    </article></div>;
+type Filter = 'ALL' | VehicleStatus;
+const filters: { value: Filter; label: string }[] = [
+  { value: 'ALL', label: 'All' }, { value: 'MOVING', label: 'Moving' }, { value: 'IDLING', label: 'Idling' },
+  { value: 'PARKED', label: 'Parked' }, { value: 'OFFLINE', label: 'Offline' }, { value: 'NO_TRACKER', label: 'No tracker' },
+];
+
+export function FleetView({ query, onQueryChange, onNavigate }: { query: string; onQueryChange: (value: string) => void; onNavigate: Navigate }) {
+  const user = useSession().user!;
+  const live = useLive();
+  const now = useNow();
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [adding, setAdding] = useState(false);
+  const list = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return live.vehicles.filter(vehicle => (filter === 'ALL' || vehicle.status === filter)
+      && `${vehicle.regNo} ${vehicle.name ?? ''} ${vehicle.make ?? ''} ${vehicle.model ?? ''} ${vehicle.driverName ?? ''} ${vehicle.driverTag ?? ''}`.toLowerCase().includes(needle));
+  }, [live.vehicles, query, filter]);
+
+  return <div className="content reveal module-page">
+    <PageHeader eyebrow="LIVE FLEET" title="Vehicles"
+      summary={<><b>{list.length} of {live.vehicles.length} vehicles</b> · positions arrive over the live stream</>}
+      actions={canEdit(user.role) && <button className="primary secondary-button" onClick={() => setAdding(true)}><Plus/> Add vehicle</button>}/>
+
+    <WorkspacePanel eyebrow="MAP" title="Positions" meta={`${list.filter(vehicle => vehicle.lat != null).length} with a position`}>
+      {live.vehicles.length === 0
+        ? <Notice kind={live.stream === 'live' ? 'empty' : 'loading'} title={live.stream === 'live' ? 'No vehicles yet' : 'Connecting to the live stream…'}/>
+        : <MapView label="Fleet positions" vehicles={list} onSelect={id => onNavigate('detail', id)} fitKey={`${filter}|${query}`}/>}
+    </WorkspacePanel>
+
+    <WorkspacePanel eyebrow="DIRECTORY" title="Vehicle list" meta="Sorted by registration"
+      action={<div className="module-search"><Search/><input aria-label="Search vehicles" value={query} onChange={event => onQueryChange(event.target.value)} placeholder="Search registration, vehicle or driver"/></div>}>
+      <div className="module-toolbar"><Segments<Filter> label="Filter vehicles by status" items={filters} value={filter} onChange={setFilter}/></div>
+      <DataTable label="Vehicles" headers={['Vehicle', 'Status', 'Speed', 'Driver', 'Last record', 'Position', 'Tracker']}
+        onSelect={id => onNavigate('detail', Number(id))}
+        empty={<Notice kind="empty" title="No matching vehicles" action={<button className="secondary-button" onClick={() => { setFilter('ALL'); onQueryChange(''); }}>Clear filters</button>}>
+          Change the search or the status filter.</Notice>}
+        rows={list.map(vehicle => ({
+          id: vehicle.id,
+          risk: vehicle.status === 'OFFLINE',
+          cells: [
+            <span><b>{vehicle.regNo}</b><small>{[vehicle.make, vehicle.model, vehicle.name].filter(Boolean).join(' · ') || 'No details'}</small></span>,
+            <span><StatusPill tone={STATUS_TONE[vehicle.status]}>{STATUS_LABEL[vehicle.status]}</StatusPill>
+              {vehicle.statusSince && <small>since {formatAgo(vehicle.statusSince, now).replace(' ago', '')}</small>}</span>,
+            vehicle.status === 'MOVING' || vehicle.status === 'IDLING' ? formatSpeed(vehicle.speedKmh) : <span className="muted">Not moving</span>,
+            vehicle.driverName ?? (vehicle.driverTag ? <span className="mono">Tag {vehicle.driverTag}</span> : <span className="muted">No tag presented</span>),
+            vehicle.deviceTime ? formatAgo(vehicle.deviceTime, now) : <span className="muted">Never</span>,
+            <span className="mono">{formatPlace(vehicle.lat, vehicle.lon)}</span>,
+            vehicle.deviceModel ?? <span className="muted">None fitted</span>,
+          ],
+        }))}/>
+    </WorkspacePanel>
+
+    {adding && <VehicleForm onClose={() => setAdding(false)} onSaved={vehicle => { setAdding(false); onNavigate('detail', vehicle.id); }}/>}
+  </div>;
+}
+
+/** Add a vehicle, or change one (speed limit and details). The live stream picks the change up within seconds. */
+export function VehicleForm({ vehicle, onClose, onSaved }: { vehicle?: Vehicle; onClose: () => void; onSaved: (vehicle: Vehicle) => void }) {
+  const [form, setForm] = useState({
+    regNo: vehicle?.regNo ?? '', name: vehicle?.name ?? '', make: vehicle?.make ?? '', model: vehicle?.model ?? '',
+    year: vehicle?.year?.toString() ?? '', speedLimitKmh: vehicle?.speedLimitKmh?.toString() ?? '',
+    requiresDriverTag: vehicle?.requiresDriverTag ?? false,
+  });
+  const action = useAction();
+  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [key]: event.target.value }));
+  const save = async () => {
+    const body = {
+      regNo: form.regNo, name: form.name || null, make: form.make || null, model: form.model || null,
+      year: form.year ? Number(form.year) : null, speedLimitKmh: form.speedLimitKmh ? Number(form.speedLimitKmh) : null,
+      requiresDriverTag: form.requiresDriverTag,
+    };
+    let saved: Vehicle | undefined;
+    if (await action.run(async () => { saved = vehicle ? await api.put<Vehicle>(`/vehicles/${vehicle.id}`, body) : await api.post<Vehicle>('/vehicles', body); })) {
+      onSaved(saved!);
+    }
+  };
+  return <Dialog title={vehicle ? `Edit ${vehicle.regNo}` : 'Add vehicle'} onClose={onClose}
+    footer={<><button className="secondary-button" onClick={onClose}>Cancel</button>
+      <button className="primary secondary-button" disabled={action.busy || !form.regNo.trim()} onClick={() => void save()}>{action.busy ? 'Saving…' : 'Save'}</button></>}>
+    <div className="form-grid">
+      <Field label="Registration number"><input value={form.regNo} maxLength={20} onChange={set('regNo')} autoFocus/></Field>
+      <Field label="Name" hint="Optional: fleet number or nickname"><input value={form.name} maxLength={100} onChange={set('name')}/></Field>
+      <Field label="Make"><input value={form.make} maxLength={60} onChange={set('make')}/></Field>
+      <Field label="Model"><input value={form.model} maxLength={60} onChange={set('model')}/></Field>
+      <Field label="Year"><input type="number" min={1950} max={2100} value={form.year} onChange={set('year')}/></Field>
+      <Field label="Speed limit (km/h)" hint="Empty uses your organisation's default"><input type="number" min={10} max={200} value={form.speedLimitKmh} onChange={set('speedLimitKmh')}/></Field>
+    </div>
+    <label className="check-field">
+      <input type="checkbox" checked={form.requiresDriverTag} onChange={event => setForm(current => ({ ...current, requiresDriverTag: event.target.checked }))}/>
+      <span>Report trips driven without a driver tag</span>
+    </label>
+    <ErrorLine message={action.error}/>
+  </Dialog>;
 }
