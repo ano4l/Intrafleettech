@@ -57,6 +57,13 @@ class CrossTenantTest extends IntegrationTest {
             // BenchReportTest.theReportCountsWhatTheTrackerSent
             "GET /api/v1/platform/devices/{id}/bench-report", "GET /api/v1/platform/devices/{id}/records",
             "GET /api/v1/platform/ops/status", "POST /api/v1/platform/ops/test-alert", // staff only; counts, no client data
+            // Sites and visits: GeofenceTest.aClientSeesAndChangesOnlyItsOwnSites
+            "GET /api/v1/geofences", "POST /api/v1/geofences", "PUT /api/v1/geofences/{id}", "DELETE /api/v1/geofences/{id}",
+            "GET /api/v1/geofences/visits",
+            // Reports: ReportsTest.aClientsReportHoldsOnlyItsOwnFleet; AI summaries are built from that same report
+            "GET /api/v1/reports/overview", "GET /api/v1/reports/export", "GET /api/v1/reports/insights/status",
+            "POST /api/v1/reports/insights",
+            "GET /api/v1/platform/tenants/{id}/reporting", "PUT /api/v1/platform/tenants/{id}/reporting", // staff only
             "POST /internal/ingest/traccar/positions"
     );
 

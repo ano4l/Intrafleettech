@@ -100,6 +100,21 @@ ift:
     backup-expected: ${IFT_BACKUP_EXPECTED:false}
     tls-host: ${IFT_TLS_HOST:}
     tls-connect: ${IFT_TLS_CONNECT:}
+  reports:
+    # Reports read a daily rollup; this job adds changed days up in the background. Reports do not depend on it:
+    # each brings its own period up to date before reading.
+    rollup-enabled: true
+    rollup-interval: 60s
+  ai:
+    # Optional AI summaries of reports (reports/ReportInsights). Without a key the feature is off and nothing is
+    # sent anywhere; with one, staff still switch it on per client. Figures only, no positions; drivers are sent
+    # as "Driver 1", "Driver 2" unless send-driver-names is true.
+    api-key: ${IFT_AI_API_KEY:}
+    model: ${IFT_AI_MODEL:claude-opus-5-5}
+    effort: ${IFT_AI_EFFORT:medium}
+    send-driver-names: ${IFT_AI_SEND_DRIVER_NAMES:false}
+    # New summaries one client may ask for in 24 hours; stored answers are free.
+    daily-limit: ${IFT_AI_DAILY_LIMIT:50}
   auth:
     jwt-secret: ${IFT_JWT_SECRET:}
     access-token-ttl: 15m

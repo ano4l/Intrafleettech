@@ -3,6 +3,8 @@ package com.intrafleettech.processing;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.util.TreeMap;
+
 /**
  * Everything the engine carries from one position to the next for one tracker. Stored as JSON in
  * {@code device_state} and in checkpoints; times are epoch milliseconds.
@@ -96,6 +98,23 @@ public final class EngineState {
         }
     }
 
+    /** A stay at a site that is going on. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static final class Stay {
+        /** Time of the first fix inside. */
+        public long start;
+        /** Time of the first fix clear of the site, waiting for a second one before the stay ends. */
+        public Long out;
+
+        public Stay() {
+        }
+
+        public Stay(long start) {
+            this.start = start;
+        }
+    }
+
     public long tenantId;
     public Long vehicleId;
     /** Time of the last position folded; 0 when none. */
@@ -118,4 +137,8 @@ public final class EngineState {
     public Episode unplug;
     public String status;
     public long statusSince;
+    /** Sites the vehicle is at, by site id. Null in states stored before sites existed: at none. */
+    public TreeMap<Long, Stay> stays;
+    /** Sites one fix has been seen inside, waiting for a second one: site id to the time of that fix. */
+    public TreeMap<Long, Long> stayCandidates;
 }

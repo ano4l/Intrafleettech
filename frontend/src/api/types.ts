@@ -106,6 +106,9 @@ export type Trip = {
   idleS: number;
   status: 'OPEN' | 'CLOSED';
   trackerOffline: boolean;
+  /** The client's site the trip started or ended at, when it did. */
+  startPlace: string | null;
+  endPlace: string | null;
 };
 
 export type EventType =
@@ -293,3 +296,146 @@ export type BenchReport = {
   quarantined: { reason: string; records: number }[];
   storage: { avgRecordBytes: number | null; tableBytes: number | null; tableRecords: number | null; tableBytesPerRecord: number | null };
 };
+
+// ── Sites (geofences) ─────────────────────────────────────────────────────────────────────────────
+
+export type SiteCategory = 'DEPOT' | 'CUSTOMER' | 'FUEL' | 'BORDER' | 'RESTRICTED' | 'OTHER';
+export type SiteShape = 'CIRCLE' | 'POLYGON';
+
+export type Site = {
+  id: number;
+  name: string;
+  category: SiteCategory;
+  shape: SiteShape;
+  centerLat: number | null;
+  centerLon: number | null;
+  radiusM: number | null;
+  /** Corners of a polygon as [lat, lon]. */
+  points: [number, number][] | null;
+  activeFrom: string;
+  createdAt: string;
+  /** Vehicles at the site right now. */
+  insideNow: number;
+};
+
+export type SiteRequest = {
+  name: string;
+  category: SiteCategory;
+  shape: SiteShape;
+  centerLat?: number | null;
+  centerLon?: number | null;
+  radiusM?: number | null;
+  points?: [number, number][] | null;
+  /** Count visits from this moment in the past; left out, the site counts from now. */
+  applyFrom?: string;
+};
+
+export type SiteVisit = {
+  id: number;
+  geofenceId: number;
+  geofenceName: string;
+  category: SiteCategory;
+  removed: boolean;
+  vehicleId: number;
+  regNo: string;
+  vehicleName: string | null;
+  enterTime: string;
+  exitTime: string | null;
+};
+
+// ── Reports ───────────────────────────────────────────────────────────────────────────────────────
+
+export type ReportTotals = {
+  vehiclesActive: number;
+  vehicleDays: number;
+  trips: number;
+  distanceM: number;
+  durationS: number;
+  idleS: number;
+  maxSpeedKmh: number;
+  overspeedCount: number;
+  overspeedS: number;
+  harshEvents: number;
+};
+
+export type ReportDay = {
+  day: string;
+  vehiclesActive: number;
+  trips: number;
+  distanceM: number;
+  durationS: number;
+  idleS: number;
+  overspeedCount: number;
+  harshEvents: number;
+};
+
+export type ReportVehicle = {
+  vehicleId: number;
+  regNo: string;
+  name: string | null;
+  archived: boolean;
+  daysActive: number;
+  trips: number;
+  distanceM: number;
+  durationS: number;
+  idleS: number;
+  maxSpeedKmh: number;
+  overspeedCount: number;
+  overspeedS: number;
+  harshAcceleration: number;
+  harshBraking: number;
+  harshCornering: number;
+  lastTripEnd: string | null;
+};
+
+export type ReportDriver = {
+  /** 0: driving with no driver identified. */
+  driverId: number;
+  name: string | null;
+  daysActive: number;
+  trips: number;
+  distanceM: number;
+  durationS: number;
+  idleS: number;
+  maxSpeedKmh: number;
+  overspeedCount: number;
+  overspeedS: number;
+  harshAcceleration: number;
+  harshBraking: number;
+  harshCornering: number;
+  eventsPer100Km: number | null;
+};
+
+export type ReportSite = { geofenceId: number; name: string; category: SiteCategory; visits: number; vehicles: number; dwellS: number };
+
+export type ReportOverspeed = {
+  eventId: number;
+  vehicleId: number;
+  regNo: string;
+  driverName: string | null;
+  startTime: string;
+  durationS: number;
+  maxSpeedKmh: number;
+  limitKmh: number;
+  place: string | null;
+};
+
+export type ReportOverview = {
+  from: string;
+  to: string;
+  timezone: string;
+  generatedAt: string;
+  vehiclesTotal: number;
+  totals: ReportTotals;
+  /** The same totals for the period of equal length just before. */
+  previous: ReportTotals;
+  days: ReportDay[];
+  vehicles: ReportVehicle[];
+  drivers: ReportDriver[];
+  sites: ReportSite[];
+  worstOverspeeds: ReportOverspeed[];
+};
+
+export type InsightStatus = { available: boolean; reason: string | null };
+export type Insight = { answer: string; model: string; cached: boolean; createdAt: string };
+export type TenantReporting = { timezone: string; aiReports: boolean };

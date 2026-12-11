@@ -53,7 +53,7 @@ export function Trips({ selectedId, onNavigate }: { selectedId?: number; onNavig
         </div>
         {!valid ? <Notice kind="error" title="The period is the wrong way round">Choose a "from" date on or before the "to" date.</Notice>
           : <Loaded state={trips}>{list => <DataTable label="Trips" selected={selectedId ?? null}
-            headers={['Vehicle', 'Driver', 'Started', 'Duration', 'Distance', 'Top speed', 'State']}
+            headers={['Vehicle', 'Driver', 'Started', 'From → to', 'Duration', 'Distance', 'Top speed', 'State']}
             onSelect={id => onNavigate('trips', Number(id))}
             empty={<Notice kind="empty" title="No trips in this period">Widen the dates or clear the vehicle and driver filters.</Notice>}
             rows={list.map(trip => ({
@@ -62,6 +62,8 @@ export function Trips({ selectedId, onNavigate }: { selectedId?: number; onNavig
                 <b>{trip.regNo}</b>,
                 trip.driverName ?? (trip.driverTag ? <span className="mono">Tag {trip.driverTag}</span> : <span className="muted">No tag</span>),
                 formatDateTime(trip.startTime),
+                trip.startPlace || trip.endPlace
+                  ? `${trip.startPlace ?? 'elsewhere'} → ${trip.endPlace ?? 'elsewhere'}` : <span className="muted">No site</span>,
                 formatDuration(secondsBetween(trip.startTime, trip.endTime)),
                 formatDistance(trip.distanceM),
                 `${Math.round(trip.maxSpeedKmh)} km/h`,
@@ -81,8 +83,8 @@ export function Trips({ selectedId, onNavigate }: { selectedId?: number; onNavig
                 <KeyValues items={[
                   ['State', <TripState trip={data.trip}/>],
                   ['Driver', data.trip.driverName ?? (data.trip.driverTag ? `Tag ${data.trip.driverTag} (not assigned)` : 'No tag presented')],
-                  ['Started', `${formatDateTime(data.trip.startTime)} · ${formatPlace(data.trip.startLat, data.trip.startLon)}`],
-                  [data.trip.status === 'CLOSED' ? 'Ended' : 'Last record', `${formatDateTime(data.trip.endTime)} · ${formatPlace(data.trip.endLat, data.trip.endLon)}`],
+                  ['Started', `${formatDateTime(data.trip.startTime)} · ${data.trip.startPlace ?? formatPlace(data.trip.startLat, data.trip.startLon)}`],
+                  [data.trip.status === 'CLOSED' ? 'Ended' : 'Last record', `${formatDateTime(data.trip.endTime)} · ${data.trip.endPlace ?? formatPlace(data.trip.endLat, data.trip.endLon)}`],
                   ['Duration', formatDuration(secondsBetween(data.trip.startTime, data.trip.endTime))],
                   ['Distance', `${formatDistance(data.trip.distanceM)} (from ${DISTANCE_SOURCE[data.trip.distanceSource]})`],
                   ['Top speed', `${Math.round(data.trip.maxSpeedKmh)} km/h`],

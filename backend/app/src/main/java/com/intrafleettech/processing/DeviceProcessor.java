@@ -10,6 +10,8 @@ import com.intrafleettech.processing.Outputs.EventRow;
 import com.intrafleettech.processing.Outputs.TagKey;
 import com.intrafleettech.processing.Outputs.TagSeen;
 import com.intrafleettech.processing.Outputs.TripRow;
+import com.intrafleettech.processing.Outputs.VisitKey;
+import com.intrafleettech.processing.Outputs.VisitRow;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -303,7 +305,10 @@ public class DeviceProcessor {
         Map<TagKey, Long> drivers = resolveTags(out);
         int trips = writeTrips(deviceId, generation, out, drivers);
         int events = writeEvents(deviceId, generation, out, drivers);
+        writeVisits(deviceId, generation, out);
         if (rewind) {
+            db.jdbc().sql("DELETE FROM geofence_visit WHERE device_id = :d AND enter_time >= :from AND generation <> :g")
+                    .param("d", deviceId).param("from", utc(sweepFrom)).param("g", generation).update();
             db.jdbc().sql("DELETE FROM trip WHERE device_id = :d AND start_time >= :from AND generation <> :g")
                     .param("d", deviceId).param("from", utc(sweepFrom)).param("g", generation).update();
             // OFFLINE events come from the clock, not from positions: a replay neither makes nor removes them.
@@ -434,6 +439,7 @@ public class DeviceProcessor {
     private final class SettingsCache implements Engine.SettingsSource {
         private final Settings.IgnitionSource ignitionSource;
         private final Map<List<Object>, Settings> cache = new HashMap<>();
+        private final Map<Long, List<Zone>> zones = new HashMap<>();
 
         SettingsCache(Settings.IgnitionSource ignitionSource) {
             this.ignitionSource = ignitionSource;
@@ -457,7 +463,34 @@ public class DeviceProcessor {
                                 .withRequiresDriverTag(rs.getBoolean("requires_driver_tag"))
                                 .withIgnitionSource(ignitionSource);
                     })
-                    .optional().orElse(Settings.DEFAULTS.withIgnitionSource(ignitionSource));
+                    .optional().orElse(Settings.DEFAULTS.withIgnitionSource(ignitionSource))
+                    .withZones(zones.computeIfAbsent(tenantId, this::zones));
+        }
+
+        /** The client's sites, removed ones included: old positions are tested against the sites of their time. */
+        private List<Zone> zones(long tenantId) {
+            return db.jdbc().sql("""
+                            SELECT id, shape, center_lat, center_lon, radius_m, points::text AS points, active_from,
+                                   active_until
+                            FROM geofence WHERE tenant_id = :t ORDER BY id""")
+                    .param("t", tenantId)
+                    .query((rs, n) -> {
+                        long from = instant(rs, "active_from").toEpochMilli();
+                        Instant until = instant(rs, "active_until");
+                        Long untilMs = until == null ? null : (Long) until.toEpochMilli();
+                        if ("CIRCLE".equals(rs.getString("shape"))) {
+                            return Zone.circle(rs.getLong("id"), rs.getDouble("center_lat"), rs.getDouble("center_lon"),
+                                    rs.getInt("radius_m"), from, untilMs);
+                        }
+                        JsonNode corners = readTree(rs.getString("points"));
+                        double[] ring = new double[corners.size() * 2];
+                        for (int i = 0; i < corners.size(); i++) {
+                            ring[2 * i] = corners.get(i).get(0).asDouble();
+                            ring[2 * i + 1] = corners.get(i).get(1).asDouble();
+                        }
+                        return Zone.polygon(rs.getLong("id"), ring, from, untilMs);
+                    })
+                    .list();
         }
     }
 
@@ -606,6 +639,30 @@ public class DeviceProcessor {
             written++;
         }
         return written;
+    }
+
+    private void writeVisits(long deviceId, long generation, Outputs out) {
+        for (Map.Entry<VisitKey, VisitRow> entry : out.visits().entrySet()) {
+            VisitKey key = entry.getKey();
+            VisitRow visit = entry.getValue();
+            OffsetDateTime enter = utc(Instant.ofEpochMilli(key.enterMs()));
+            if (visit == null) {
+                db.jdbc().sql("DELETE FROM geofence_visit WHERE device_id = :d AND geofence_id = :z AND enter_time = :s")
+                        .param("d", deviceId).param("z", key.zoneId()).param("s", enter).update();
+                continue;
+            }
+            db.jdbc().sql("""
+                            INSERT INTO geofence_visit (tenant_id, geofence_id, vehicle_id, device_id, enter_time, exit_time,
+                                generation)
+                            VALUES (:tenant, :z, :vehicle, :d, :enter, :exit, :g)
+                            ON CONFLICT (device_id, geofence_id, enter_time) DO UPDATE SET
+                                tenant_id = EXCLUDED.tenant_id, vehicle_id = EXCLUDED.vehicle_id,
+                                exit_time = EXCLUDED.exit_time, generation = EXCLUDED.generation, updated_at = now()""")
+                    .param("tenant", visit.tenantId()).param("z", key.zoneId()).param("vehicle", visit.vehicleId())
+                    .param("d", deviceId).param("enter", enter)
+                    .param("exit", visit.exitMs() == null ? null : utc(Instant.ofEpochMilli(visit.exitMs())))
+                    .param("g", generation).update();
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ helpers

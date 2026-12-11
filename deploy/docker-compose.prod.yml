@@ -69,6 +69,11 @@ services:
       IFT_ALERT_WEBHOOK_FORMAT: ${IFT_ALERT_WEBHOOK_FORMAT:-ntfy}
       IFT_ALERT_WEBHOOK_TOKEN: ${IFT_ALERT_WEBHOOK_TOKEN:-}
       IFT_ALERT_MIN_EXPECTED: ${IFT_ALERT_MIN_EXPECTED:-1}
+      # Optional AI summaries of reports: off while the key is empty, and then still per client (set by staff).
+      IFT_AI_API_KEY: ${IFT_AI_API_KEY:-}
+      IFT_AI_MODEL: ${IFT_AI_MODEL:-claude-opus-5-5}
+      IFT_AI_SEND_DRIVER_NAMES: ${IFT_AI_SEND_DRIVER_NAMES:-false}
+      IFT_AI_DAILY_LIMIT: ${IFT_AI_DAILY_LIMIT:-50}
       IFT_BACKUP_EXPECTED: "true"
       # The certificate is read from the proxy next door, asked for by the public name.
       IFT_TLS_HOST: ${IFT_TLS_HOST-${IFT_WEB_DOMAIN}}

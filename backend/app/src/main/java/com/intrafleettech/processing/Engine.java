@@ -2,13 +2,17 @@ package com.intrafleettech.processing;
 
 import com.intrafleettech.processing.EngineState.Episode;
 import com.intrafleettech.processing.EngineState.Fix;
+import com.intrafleettech.processing.EngineState.Stay;
 import com.intrafleettech.processing.EngineState.Trip;
 import com.intrafleettech.processing.Outputs.EventRow;
 import com.intrafleettech.processing.Outputs.TripRow;
+import com.intrafleettech.processing.Outputs.VisitRow;
 
 import java.time.Instant;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * The detectors (progress.md P3-2 to P3-7) as one pure fold: {@code fold(state, position)} changes the state and
@@ -51,6 +55,11 @@ public final class Engine {
     public static final double CLOSE_FACTOR = 0.97;
     /** A tracker-reported and a server-detected overspeed this close together are one episode. */
     public static final long LINK_TOLERANCE_MS = 30_000;
+    /**
+     * A stay at a site ends only when the vehicle is this far outside it: fixes of a vehicle parked at the fence
+     * wander a few metres either way and must not end the stay.
+     */
+    public static final double SITE_EXIT_MARGIN_M = 30;
     /** AVL ID of the tracker's own overspeed event. */
     public static final int IO_OVERSPEED = 255;
 
@@ -74,6 +83,7 @@ public final class Engine {
         if (s.lastTime != 0 && (s.tenantId != p.tenantId() || !Objects.equals(s.vehicleId, p.vehicleId()))) {
             endTrip(s, settings.of(s.tenantId, s.vehicleId), out);
             closeEpisodes(s, s.lastTime, true, out);
+            endStays(s, s.lastTime, out);
             boolean ignitionSeen = s.ignitionSeen;
             reset(s);
             s.ignitionSeen = ignitionSeen; // a fact about the tracker's wiring, not about its owner
@@ -125,6 +135,7 @@ public final class Engine {
         overspeed(s, p, t, on, cfg, out);
         harsh(s, p, t, out);
         unplug(s, p, t, out);
+        sites(s, p, t, cfg, out);
 
         // ---- status after this record
         if (p.fixValid()) {
@@ -170,6 +181,13 @@ public final class Engine {
         emitDeviceOver(s, out);
         if (s.unplug != null) {
             emitUnplug(s, out);
+        }
+        if (s.stays != null) {
+            s.stays.forEach((zone, stay) -> out.visit(new VisitRow(s.tenantId, s.vehicleId, zone, stay.start, null)));
+        }
+        if (s.stayCandidates != null) {
+            // As with an overspeed candidate: later positions may have made a visit that starts here.
+            s.stayCandidates.forEach(out::removeVisit);
         }
     }
 
@@ -557,6 +575,99 @@ public final class Engine {
                 unplug.tag, Outputs.payload(), null, false));
     }
 
+    // ------------------------------------------------------------------------------------------------- sites
+
+    /**
+     * Stays at the client's sites. Two fixes in a row inside a site start a stay at the first of them; two in a
+     * row clear of it (outside by more than the margin) end it at the first of those. One stray fix, in or out,
+     * changes nothing. Silence does not end a stay: a truck parked in the depot over a weekend is still there.
+     */
+    private static void sites(EngineState s, Pos p, long t, Settings cfg, Outputs out) {
+        boolean staying = s.stays != null && !s.stays.isEmpty();
+        if (cfg.zones().isEmpty() && !staying) {
+            s.stayCandidates = null;
+            return;
+        }
+        if (staying) {
+            // A site that was removed (or is unknown to these settings) ends the stay when it stopped being in force.
+            for (Iterator<Map.Entry<Long, Stay>> it = s.stays.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<Long, Stay> entry = it.next();
+                Zone zone = zone(cfg, entry.getKey());
+                if (zone == null || t >= zone.untilMs()) {
+                    long start = entry.getValue().start;
+                    long end = zone == null ? Math.max(start, s.lastTime) : Math.max(start, zone.untilMs());
+                    out.visit(new VisitRow(s.tenantId, s.vehicleId, entry.getKey(), start, end));
+                    it.remove();
+                }
+            }
+        }
+        if (!p.fixValid()) {
+            return;
+        }
+        for (Zone zone : cfg.zones()) {
+            if (!zone.activeAt(t)) {
+                if (s.stayCandidates != null) {
+                    s.stayCandidates.remove(zone.id());
+                }
+                continue;
+            }
+            Stay stay = s.stays == null ? null : s.stays.get(zone.id());
+            boolean inside = zone.contains(p.lat(), p.lon());
+            if (stay == null) {
+                Long first = s.stayCandidates == null ? null : s.stayCandidates.get(zone.id());
+                if (!inside) {
+                    if (first != null) {
+                        s.stayCandidates.remove(zone.id());
+                    }
+                } else if (first == null) {
+                    if (s.stayCandidates == null) {
+                        s.stayCandidates = new TreeMap<>();
+                    }
+                    s.stayCandidates.put(zone.id(), t);
+                } else {
+                    s.stayCandidates.remove(zone.id());
+                    if (s.stays == null) {
+                        s.stays = new TreeMap<>();
+                    }
+                    s.stays.put(zone.id(), new Stay(first));
+                    out.visit(new VisitRow(s.tenantId, s.vehicleId, zone.id(), first, null));
+                }
+            } else if (inside || !zone.clearOf(p.lat(), p.lon(), SITE_EXIT_MARGIN_M)) {
+                stay.out = null;
+            } else if (stay.out == null) {
+                stay.out = t;
+            } else {
+                out.visit(new VisitRow(s.tenantId, s.vehicleId, zone.id(), stay.start, stay.out));
+                s.stays.remove(zone.id());
+            }
+        }
+        if (s.stays != null && s.stays.isEmpty()) {
+            s.stays = null;
+        }
+        if (s.stayCandidates != null && s.stayCandidates.isEmpty()) {
+            s.stayCandidates = null;
+        }
+    }
+
+    private static Zone zone(Settings cfg, long id) {
+        for (Zone zone : cfg.zones()) {
+            if (zone.id() == id) {
+                return zone;
+            }
+        }
+        return null;
+    }
+
+    /** Ends every stay at {@code at}: the vehicle now belongs to someone else. */
+    private static void endStays(EngineState s, long at, Outputs out) {
+        if (s.stays != null) {
+            s.stays.forEach((zone, stay) ->
+                    out.visit(new VisitRow(s.tenantId, s.vehicleId, zone, stay.start, Math.max(stay.start, at))));
+        }
+        s.stays = null;
+        s.stayCandidates = null;
+    }
+
     // ------------------------------------------------------------------------------------------------ helpers
 
     private static void reset(EngineState s) {
@@ -575,6 +686,8 @@ public final class Engine {
         s.unplug = null;
         s.status = null;
         s.statusSince = 0;
+        s.stays = null;
+        s.stayCandidates = null;
     }
 
     /** This record's position, else the last known one. */

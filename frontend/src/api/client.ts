@@ -182,6 +182,26 @@ export const api = {
   del: <T = void>(path: string) => request<T>('DELETE', path),
 };
 
+/**
+ * Saves a file the server produces (a report as CSV). Fetched with the access token in a header and handed to the
+ * browser as a blob, so the token never appears in a link.
+ */
+export async function download(path: string, fallbackName: string) {
+  const token = await freshToken();
+  if (!token) throw new ApiError(401, 'Signed out');
+  const response = await fetch(`${BASE}/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) throw await problem(response);
+  const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = named ?? fallbackName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Query string from the values that are set. */
 export function query(params: Record<string, string | number | boolean | null | undefined>): string {
   const search = new URLSearchParams();

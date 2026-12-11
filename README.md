@@ -2,8 +2,9 @@
 
 Fleet tracking as a service for client fleets in Zimbabwe. Teltonika FMC920 and FMC150 trackers report to a Traccar
 gateway; the application stores every record, derives trips and events (overspeed, harsh driving, driver tags,
-unplugged and silent trackers), and shows each client its own vehicles, drivers, trips and events. Clients never see
-each other's data.
+unplugged and silent trackers), and shows each client its own vehicles, drivers, trips and events. Clients name their
+own sites (depots, customers, borders) and get arrivals and departures; reports add a period up by day, vehicle,
+driver and site, with CSV files and an optional AI-written summary. Clients never see each other's data.
 
 The phased plan, decisions and results are in `progress.md` (kept next to this repository's folder). The user
 interface started from the Fourth Pillar design; its visual language is described in `frontend.md`.
@@ -12,8 +13,8 @@ interface started from the Fourth Pillar design; its visual language is describe
 
 - `backend/` — Java 21, Spring Boot. Modules: `codec` (Teltonika Codec 8 / 8 Extended), `simulator` (simulated
   trackers and driving scenarios), `app` (API, ingest, processing).
-- `frontend/` — React and TypeScript, built with Vite. Live map, trips, drivers, events, and the staff screens for
-  clients and trackers.
+- `frontend/` — React and TypeScript, built with Vite. Live map, trips, drivers, events, sites, reports, and the
+  staff screens for clients and trackers.
 - `deploy/` — the development stack (PostgreSQL with TimescaleDB, Traccar) and the scripts that create its secrets
   and demonstration data.
 - `deploy/docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup/`, `deploy/prod/` — the production stack: HTTPS

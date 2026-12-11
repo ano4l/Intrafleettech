@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api } from '../../api/client';
-import type { ClientUser, ClientVehicle, Tenant, TenantSettings } from '../../api/types';
+import type { ClientUser, ClientVehicle, Tenant, TenantSettings, TenantReporting } from '../../api/types';
 import type { Navigate } from '../../app/App';
 import { useAction, useLoad } from '../../app/state';
 import { DataTable, Dialog, ErrorLine, Field, Loaded, Notice, PageHeader, StatusPill, WorkspacePanel } from '../../components/ModulePrimitives';
@@ -86,6 +86,7 @@ function ClientDetail({ tenant, onChanged }: { tenant: Tenant; onChanged: () => 
               </div>)}</div>}</Loaded>
         </WorkspacePanel>
         <RulesPanel tenant={tenant}/>
+        <ReportingPanel tenant={tenant}/>
         <WorkspacePanel eyebrow="STATUS" title={suspended ? 'Suspended' : 'Active'} meta={suspended ? 'Users cannot sign in' : 'Users can sign in'}>
           <div className="panel-body">
             <ErrorLine message={status.error}/>
@@ -131,6 +132,35 @@ function RulesPanel({ tenant }: { tenant: Tenant }) {
       <ErrorLine message={action.error}/>
       {saved && <p className="form-ok" role="status">Saved{reprocess ? '; past trips are being derived again' : ''}.</p>}
       <button className="primary secondary-button" disabled={action.busy} onClick={() => void save()}>{action.busy ? 'Saving…' : 'Save rules'}</button>
+    </div>}</Loaded>
+  </WorkspacePanel>;
+}
+
+/** The time zone the client's report days are counted in, and whether its report figures may go to the AI provider. */
+function ReportingPanel({ tenant }: { tenant: Tenant }) {
+  const path = `/platform/tenants/${tenant.id}/reporting`;
+  const reporting = useLoad(() => api.get<TenantReporting>(path), [tenant.id]);
+  const [timezone, setTimezone] = useState('');
+  const [aiReports, setAiReports] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const action = useAction();
+  useEffect(() => {
+    if (reporting.data) { setTimezone(reporting.data.timezone); setAiReports(reporting.data.aiReports); }
+  }, [reporting.data]);
+  const save = async () => {
+    setSaved(false);
+    if (await action.run(() => api.put(path, { timezone: timezone.trim(), aiReports }))) { setSaved(true); reporting.reload(); }
+  };
+  return <WorkspacePanel eyebrow="REPORTS" title="Report days and AI summaries" meta="Changing the time zone adds every day up again">
+    <Loaded state={reporting}>{() => <div className="panel-body">
+      <Field label="Time zone" hint="A region name, for example Africa/Harare or Africa/Johannesburg">
+        <input value={timezone} maxLength={60} onChange={event => { setSaved(false); setTimezone(event.target.value); }}/>
+      </Field>
+      <label className="check-field"><input type="checkbox" checked={aiReports} onChange={event => { setSaved(false); setAiReports(event.target.checked); }}/>
+        <span>Allow AI summaries of this client's reports (sends report figures, not positions or driver names, to the AI provider)</span></label>
+      <ErrorLine message={action.error}/>
+      {saved && <p className="form-ok" role="status">Saved.</p>}
+      <button className="primary secondary-button" disabled={action.busy || !timezone.trim()} onClick={() => void save()}>{action.busy ? 'Saving…' : 'Save'}</button>
     </div>}</Loaded>
   </WorkspacePanel>;
 }

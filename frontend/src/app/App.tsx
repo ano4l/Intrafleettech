@@ -10,15 +10,17 @@ import { VehicleDetail } from '../features/vehicle/VehicleDetail';
 import { Trips } from '../features/trips/Trips';
 import { Drivers } from '../features/drivers/Drivers';
 import { Events } from '../features/events/Events';
+import { Sites } from '../features/sites/Sites';
+import { Reports } from '../features/reports/Reports';
 import { Users } from '../features/users/Users';
 import { Clients } from '../features/platform/Clients';
 import { Devices } from '../features/platform/Devices';
 import { LiveFleet, useLive, useSession } from './state';
 
-export type Page = 'dashboard' | 'vehicles' | 'detail' | 'trips' | 'drivers' | 'events' | 'users' | 'clients' | 'devices';
+export type Page = 'dashboard' | 'vehicles' | 'detail' | 'trips' | 'drivers' | 'events' | 'sites' | 'reports' | 'users' | 'clients' | 'devices';
 export type Navigate = (page: Page, id?: number) => void;
 
-const clientPages: Page[] = ['dashboard', 'vehicles', 'trips', 'drivers', 'events', 'users'];
+const clientPages: Page[] = ['dashboard', 'vehicles', 'trips', 'drivers', 'events', 'sites', 'reports', 'users'];
 const staffPages: Page[] = ['clients', 'devices'];
 
 type Location = { page: Page; id?: number };
@@ -74,6 +76,8 @@ function Workspace({ role }: { role: Role }) {
     {at.page === 'trips' && <Trips selectedId={at.id} onNavigate={navigate}/>}
     {at.page === 'drivers' && <Drivers onNavigate={navigate}/>}
     {at.page === 'events' && <Events onNavigate={navigate}/>}
+    {at.page === 'sites' && <Sites selectedId={at.id} onNavigate={navigate}/>}
+    {at.page === 'reports' && <Reports onNavigate={navigate}/>}
     {at.page === 'users' && <Users/>}
     {at.page === 'clients' && <Clients selectedId={at.id} onNavigate={navigate}/>}
     {at.page === 'devices' && <Devices selectedId={at.id} onNavigate={navigate}/>}

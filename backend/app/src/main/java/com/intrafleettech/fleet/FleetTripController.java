@@ -2,6 +2,7 @@ package com.intrafleettech.fleet;
 
 import com.intrafleettech.api.ApiException;
 import com.intrafleettech.config.DataSourceConfig.TenantDb;
+import com.intrafleettech.geofence.Places;
 import com.intrafleettech.tenancy.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,12 +37,19 @@ public class FleetTripController {
      * @param trackerOffline true when the trip is still OPEN but its tracker has gone silent: the trip has not
      *                       been seen to end, and {@code endTime} is the tracker's last record. Show it as
      *                       "last seen at", not as a trip in progress.
+     * @param startPlace     the client's site the trip started at, null when it started at none; likewise endPlace
      */
     public record FleetTrip(long id, long vehicleId, String regNo, String vehicleName, long deviceId, String driverTag,
                             Long driverId, String driverName, OffsetDateTime startTime, OffsetDateTime endTime,
                             Double startLat, Double startLon, Double endLat, Double endLon, int distanceM,
                             String distanceSource, double maxSpeedKmh, int idleS, String status,
-                            boolean trackerOffline) {
+                            boolean trackerOffline, String startPlace, String endPlace) {
+
+        FleetTrip named(Places.Resolver places) {
+            return new FleetTrip(id, vehicleId, regNo, vehicleName, deviceId, driverTag, driverId, driverName, startTime,
+                    endTime, startLat, startLon, endLat, endLon, distanceM, distanceSource, maxSpeedKmh, idleS, status,
+                    trackerOffline, places.at(startLat, startLon), places.at(endLat, endLon));
+        }
     }
 
     public record TripDetail(FleetTrip trip, PositionController.Path path, List<EventController.Event> events) {
@@ -77,7 +85,8 @@ public class FleetTripController {
                 SELECT t.id, t.vehicle_id, v.reg_no, v.name AS vehicle_name, t.device_id, t.driver_tag, t.driver_id,
                        d.name AS driver_name, t.start_time, t.end_time, t.start_lat, t.start_lon, t.end_lat, t.end_lon,
                        t.distance_m, t.distance_source, t.max_speed_kmh, t.idle_s, t.status,
-                       (t.status = 'OPEN' AND l.offline_since IS NOT NULL) AS tracker_offline
+                       (t.status = 'OPEN' AND l.offline_since IS NOT NULL) AS tracker_offline,
+                       NULL::text AS start_place, NULL::text AS end_place
                 FROM trip t
                 JOIN vehicle v ON v.tenant_id = t.tenant_id AND v.id = t.vehicle_id
                 LEFT JOIN driver d ON d.tenant_id = t.tenant_id AND d.id = t.driver_id
@@ -87,11 +96,13 @@ public class FleetTripController {
         private final TenantDb db;
         private final PositionController.Paths paths;
         private final EventController.Events events;
+        private final Places places;
 
-        public FleetTrips(TenantDb db, PositionController.Paths paths, EventController.Events events) {
+        public FleetTrips(TenantDb db, PositionController.Paths paths, EventController.Events events, Places places) {
             this.db = db;
             this.paths = paths;
             this.events = events;
+            this.places = places;
         }
 
         public List<FleetTrip> list(Long vehicleId, Long driverId, Instant from, Instant to, int limit) {
@@ -112,12 +123,15 @@ public class FleetTripController {
             if (driverId != null) {
                 statement = statement.param("driver", driverId);
             }
-            return statement.query(FleetTrip.class).list();
+            List<FleetTrip> trips = statement.query(FleetTrip.class).list();
+            Places.Resolver sites = places.current();
+            return sites.isEmpty() ? trips : trips.stream().map(trip -> trip.named(sites)).toList();
         }
 
         public TripDetail detail(long id, int maxPoints) {
             FleetTrip trip = db.jdbc().sql(SELECT + " AND t.id = :id").param("t", TenantContext.requireTenantId())
-                    .param("id", id).query(FleetTrip.class).optional().orElseThrow(() -> ApiException.notFound("Trip"));
+                    .param("id", id).query(FleetTrip.class).optional().orElseThrow(() -> ApiException.notFound("Trip"))
+                    .named(places.current());
             Instant start = trip.startTime().toInstant();
             Instant end = trip.endTime().toInstant();
             PositionController.Path path = paths.read(trip.vehicleId(), trip.deviceId(), start, end, maxPoints);

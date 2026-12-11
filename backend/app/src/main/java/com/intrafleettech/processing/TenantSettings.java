@@ -49,6 +49,7 @@ public record TenantSettings(
                 tripMinDurationS == null ? d.minDurationMs() : tripMinDurationS * 1000L,
                 defaultSpeedLimitKmh == null ? d.speedLimitKmh() : defaultSpeedLimitKmh,
                 d.requiresDriverTag(),
-                d.ignitionSource());
+                d.ignitionSource(),
+                d.zones());
     }
 }

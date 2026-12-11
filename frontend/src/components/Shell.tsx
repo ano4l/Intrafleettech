@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Bell, Building2, ChartNoAxesCombined, ChevronRight, FileText, Fuel, LayoutDashboard, LogOut, Menu, Radio, Route, Search,
+  Bell, Building2, ChartNoAxesCombined, ChevronRight, FileText, Fuel, LayoutDashboard, LogOut, MapPin, Menu, Radio, Route, Search,
   Sparkles, TriangleAlert, Truck, UserCog, Users, Wrench, X,
 } from 'lucide-react';
 import type { Page } from '../app/App';
@@ -18,6 +18,8 @@ const clientNav: NavItem[] = [
   { label: 'Trips', icon: Route, page: 'trips' },
   { label: 'Drivers', icon: Users, page: 'drivers' },
   { label: 'Events', icon: TriangleAlert, page: 'events' },
+  { label: 'Sites', icon: MapPin, page: 'sites' },
+  { label: 'Reports', icon: FileText, page: 'reports' },
   { label: 'Users', icon: UserCog, page: 'users', roles: ['TENANT_ADMIN'] },
 ];
 const staffNav: NavItem[] = [
@@ -26,12 +28,12 @@ const staffNav: NavItem[] = [
 ];
 // Designed but not part of the pilot (progress.md P4-7): listed so the scope is visible, never opened with sample numbers.
 const parked: [string, typeof LayoutDashboard][] = [
-  ['Maintenance', Wrench], ['Fuel & energy', Fuel], ['Analytics', ChartNoAxesCombined], ['Reports', FileText], ['AI insights', Sparkles],
+  ['Maintenance', Wrench], ['Fuel & energy', Fuel], ['Analytics', ChartNoAxesCombined], ['AI assistant', Sparkles],
 ];
 
 const titles: Record<Page, string> = {
   dashboard: 'Overview', vehicles: 'Live fleet', detail: 'Vehicle', trips: 'Trips', drivers: 'Drivers', events: 'Events',
-  users: 'Users', clients: 'Clients', devices: 'Trackers',
+  sites: 'Sites', reports: 'Reports', users: 'Users', clients: 'Clients', devices: 'Trackers',
 };
 const roleLabel: Record<Role, string> = {
   PLATFORM_ADMIN: 'Intrafleettech staff', TENANT_ADMIN: 'Administrator', DISPATCHER: 'Dispatcher', VIEWER: 'Viewer',

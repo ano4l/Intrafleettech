@@ -55,7 +55,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "ift.ingest.tailer.interval=PT1H",
         "ift.ingest.tailer.lag=0s",
         "ift.gateway.sync-enabled=false",
-        "ift.alerts.enabled=false",
+        "ift.alerts.enabled=false", "ift.reports.rollup-enabled=false",
         // Spring keeps this context alive while later test classes run against the same database; a scheduler
         // here would process their trackers behind their backs. The soak runs its own processing loop instead.
         "ift.processing.enabled=false",

@@ -126,3 +126,23 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map(word => word[0]!.toUpperCase())
     .join('') || '?';
+
+export const SITE_LABEL = {
+  DEPOT: 'Depot', CUSTOMER: 'Customer', FUEL: 'Fuel station', BORDER: 'Border post', RESTRICTED: 'Restricted area', OTHER: 'Other',
+} as const;
+
+/** "1,234 km": whole kilometres with thousands separators, for report tables. */
+export const formatKm = (metres: number) => `${Math.round(metres / 1_000).toLocaleString('en-GB')} km`;
+
+/** "12 h 05 min" also beyond a day: report durations add up over many days. */
+export const formatHours = (seconds: number) => {
+  const minutes = Math.round(Math.max(0, seconds) / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60).toLocaleString('en-GB')} h ${String(minutes % 60).padStart(2, '0')} min`;
+};
+
+/** A calendar day "2026-12-09" as "09 Dec" (no time zone involved: it is already a local day). */
+export function formatIsoDay(yyyyMmDd: string, withYear = false): string {
+  const [year, month, dayOfMonth] = yyyyMmDd.split('-').map(Number);
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${String(dayOfMonth).padStart(2, '0')} ${names[(month ?? 1) - 1]}${withYear ? ` ${year}` : ''}`;
+}

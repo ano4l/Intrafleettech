@@ -24,6 +24,18 @@ public final class Outputs {
                            boolean onlyIfTagUnknown) {
     }
 
+    /** @param exitMs null while the vehicle is still at the site */
+    public record VisitRow(long tenantId, Long vehicleId, long zoneId, long enterMs, Long exitMs) {
+    }
+
+    public record VisitKey(long zoneId, long enterMs) implements Comparable<VisitKey> {
+        @Override
+        public int compareTo(VisitKey other) {
+            int byTime = Long.compare(enterMs, other.enterMs);
+            return byTime != 0 ? byTime : Long.compare(zoneId, other.zoneId);
+        }
+    }
+
     public record EventKey(String type, long startMs) implements Comparable<EventKey> {
         @Override
         public int compareTo(EventKey other) {
@@ -48,6 +60,8 @@ public final class Outputs {
     /** A null value means "remove the event". */
     private final Map<EventKey, EventRow> events = new TreeMap<>();
     private final Map<TagKey, TagSeen> tags = new TreeMap<>();
+    /** A null value means "remove the visit". */
+    private final Map<VisitKey, VisitRow> visits = new TreeMap<>();
 
     public void trip(TripRow row) {
         trips.put(row.startMs(), row);
@@ -63,6 +77,14 @@ public final class Outputs {
 
     public void removeEvent(String type, long startMs) {
         events.put(new EventKey(type, startMs), null);
+    }
+
+    public void visit(VisitRow row) {
+        visits.put(new VisitKey(row.zoneId(), row.enterMs()), row);
+    }
+
+    public void removeVisit(long zoneId, long enterMs) {
+        visits.put(new VisitKey(zoneId, enterMs), null);
     }
 
     public void tagSeen(long tenantId, String tag, long timeMs) {
@@ -82,8 +104,12 @@ public final class Outputs {
         return tags;
     }
 
+    public Map<VisitKey, VisitRow> visits() {
+        return visits;
+    }
+
     public boolean isEmpty() {
-        return trips.isEmpty() && events.isEmpty() && tags.isEmpty();
+        return trips.isEmpty() && events.isEmpty() && tags.isEmpty() && visits.isEmpty();
     }
 
     /** Payload maps keep insertion order so the stored JSON is the same on every replay. */
