@@ -64,6 +64,9 @@ class CrossTenantTest extends IntegrationTest {
             "GET /api/v1/reports/overview", "GET /api/v1/reports/export", "GET /api/v1/reports/insights/status",
             "POST /api/v1/reports/insights",
             "GET /api/v1/platform/tenants/{id}/reporting", "PUT /api/v1/platform/tenants/{id}/reporting", // staff only
+            // Alerts and alert rules: NotificationsTest.aClientSeesOnlyItsOwnAlertsAndRules
+            "GET /api/v1/alerts", "GET /api/v1/alerts/unread", "POST /api/v1/alerts/seen", "GET /api/v1/alerts/rules",
+            "POST /api/v1/alerts/rules", "PUT /api/v1/alerts/rules/{id}", "DELETE /api/v1/alerts/rules/{id}",
             "POST /internal/ingest/traccar/positions"
     );
 

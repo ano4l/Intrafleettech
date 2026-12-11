@@ -200,3 +200,35 @@ button.event-main:hover b { color: var(--blue); }
 .insight-ask { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .insight-ask .field { flex: 1 1 320px; }
 .insight-answer { margin: 0; white-space: pre-wrap; line-height: 1.6; color: var(--ink); max-width: 86ch; }
+
+/* ── Alerts ──────────────────────────────────────────────────────────── */
+.alerts-menu { position: relative; }
+.notification-button > em { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--coral); color: #fff; font-size: 10px; font-weight: 700; font-style: normal; line-height: 17px; text-align: center;
+  box-shadow: 0 0 0 2px #fff; font-variant-numeric: tabular-nums; }
+.alerts-pop { position: absolute; top: calc(100% + 10px); right: 0; z-index: 40; width: min(400px, calc(100vw - 24px)); max-height: min(70vh, 560px);
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 18px 40px #17203329, 0 2px 6px #1720331a; overflow: hidden; }
+.alerts-pop > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft); }
+.alerts-pop > header b { font-size: 14px; }
+.alerts-pop > header small { font-size: 11px; color: var(--muted); }
+.alerts-pop > .event-list { overflow-y: auto; }
+.alerts-pop > footer { border-top: 1px solid var(--line-soft); padding: 4px 10px; display: flex; justify-content: center; }
+.alerts-pop > footer .text-button { font-size: 12px; }
+.alert-row.new { background: var(--blue-soft); border-left-color: var(--blue); }
+.alert-row button.event-main { cursor: pointer; }
+.alert-row button.event-main:disabled { cursor: default; }
+.alert-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.alert-dot.critical { background: var(--coral); }
+.alert-dot.blue { background: var(--blue); }
+.rule-row.off .event-main b { color: var(--muted); font-weight: 500; }
+.alerts-pop .event-row, .rule-row { min-width: 0; }
+.rule-row .event-main select { width: 100%; min-width: 0; max-width: 100%; }
+.rule-row .icon-button { flex: none; }
+.rule-switch { display: flex; align-items: center; flex: none; }
+.rule-switch input { width: 16px; height: 16px; accent-color: var(--blue); }
+/* On a phone the bell sits mid-header: the list spans the screen instead of hanging from the bell's right edge. */
+@media (max-width: 640px) {
+  .alerts-pop { position: fixed; top: 94px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 118px); }
+}

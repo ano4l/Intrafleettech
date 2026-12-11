@@ -105,6 +105,15 @@ ift:
     # each brings its own period up to date before reading.
     rollup-enabled: true
     rollup-interval: 60s
+  notify:
+    # Alerts for a client's users (notify/NotificationDispatcher): new events and site visits are matched against
+    # the client's rules every few seconds. An event or visit older than max-age when it is stored is not news;
+    # overspeed, harsh-driving and driver-tag alerts come at most once per vehicle per quiet-period.
+    enabled: true
+    interval: 5s
+    max-age: 12h
+    quiet-period: 5m
+    keep: 90d
   ai:
     # Optional AI summaries of reports (reports/ReportInsights). Without a key the feature is off and nothing is
     # sent anywhere; with one, staff still switch it on per client. Figures only, no positions; drivers are sent

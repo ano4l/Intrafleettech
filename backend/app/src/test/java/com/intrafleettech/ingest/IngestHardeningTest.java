@@ -387,7 +387,9 @@ class IngestHardeningTest extends IntegrationTest {
         assertThat(body(perform(post("/api/v1/platform/devices/" + device + "/activate"), platform)).get("status").asText()).isEqualTo("ACTIVE");
         TenantFixture tenant = newTenant("Second life");
         assign(device, Map.of("tenantId", tenant.tenantId()));
-        assertThat(ingest(record(imei, Instant.now().minusSeconds(1))).inserted()).isEqualTo(1);
+        // Dated now, not a second ago: on a slow machine "a second ago" falls in the time the tracker was retired,
+        // which no assignment covers.
+        assertThat(ingest(record(imei, Instant.now())).inserted()).isEqualTo(1);
 
         assertThat(status(perform(post("/api/v1/platform/devices"), platform, Map.of("imei", "000000000000000", "model", "FMC920"))))
                 .as("fifteen zeros pass the check digit but are no IMEI").isEqualTo(400);

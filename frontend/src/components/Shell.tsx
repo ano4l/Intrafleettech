@@ -7,7 +7,8 @@ import type { Page } from '../app/App';
 import { logout } from '../api/client';
 import type { Role, User } from '../api/types';
 import { useLive, useNow } from '../app/state';
-import { count, formatAgo, initials } from '../lib/format';
+import { formatAgo, initials } from '../lib/format';
+import { AlertsMenu } from './AlertsMenu';
 import { StatusStrip } from './ControlCenter';
 
 type NavItem = { label: string; icon: typeof LayoutDashboard; page: Page; roles?: Role[] };
@@ -18,6 +19,7 @@ const clientNav: NavItem[] = [
   { label: 'Trips', icon: Route, page: 'trips' },
   { label: 'Drivers', icon: Users, page: 'drivers' },
   { label: 'Events', icon: TriangleAlert, page: 'events' },
+  { label: 'Alerts', icon: Bell, page: 'alerts' },
   { label: 'Sites', icon: MapPin, page: 'sites' },
   { label: 'Reports', icon: FileText, page: 'reports' },
   { label: 'Users', icon: UserCog, page: 'users', roles: ['TENANT_ADMIN'] },
@@ -32,7 +34,7 @@ const parked: [string, typeof LayoutDashboard][] = [
 ];
 
 const titles: Record<Page, string> = {
-  dashboard: 'Overview', vehicles: 'Live fleet', detail: 'Vehicle', trips: 'Trips', drivers: 'Drivers', events: 'Events',
+  dashboard: 'Overview', vehicles: 'Live fleet', detail: 'Vehicle', trips: 'Trips', drivers: 'Drivers', events: 'Events', alerts: 'Alerts',
   sites: 'Sites', reports: 'Reports', users: 'Users', clients: 'Clients', devices: 'Trackers',
 };
 const roleLabel: Record<Role, string> = {
@@ -73,6 +75,7 @@ export function Shell({ user, page, title, onNavigate, onSearch, children }: {
           const active = page === target || (page === 'detail' && target === 'vehicles');
           return <button key={label} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => navigate(target)}>
             <Icon/><span>{label}</span>{target === 'events' && open > 0 && <em>{open}</em>}
+            {target === 'alerts' && live.alerts.count > 0 && <em>{live.alerts.count > 99 ? '99+' : live.alerts.count}</em>}
           </button>;
         })}
         {!staff && <>
@@ -104,10 +107,7 @@ export function Shell({ user, page, title, onNavigate, onSearch, children }: {
         </label>}
         {!staff && <span className="freshness"><i className={live.stream === 'live' ? '' : 'stale'}/> {live.stream === 'live' ? 'Live' : 'Offline'}
           <small>{live.updatedAt ? `updated ${formatAgo(new Date(live.updatedAt).toISOString(), now)}` : 'waiting for data'}</small></span>}
-        {!staff && <button className="icon-button notification-button" onClick={() => navigate('events')}
-          aria-label={open ? `${count(open, 'event')} not acknowledged` : 'Events'} title={open ? `${count(open, 'event')} not acknowledged` : 'Events'}>
-          <Bell/>{open > 0 && <i/>}
-        </button>}
+        {!staff && <AlertsMenu onNavigate={onNavigate}/>}
       </header>
       {children}
     </main>

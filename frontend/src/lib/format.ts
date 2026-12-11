@@ -1,4 +1,4 @@
-import type { EventType, FleetEvent, VehicleStatus } from '../api/types';
+import type { AlertAudience, AlertKind, AlertRule, EventType, FleetAlert, FleetEvent, VehicleStatus } from '../api/types';
 
 /** The pilot's clients work in Central Africa Time (UTC+2, no daylight saving). */
 export const ZONE = 'Africa/Harare';
@@ -145,4 +145,68 @@ export function formatIsoDay(yyyyMmDd: string, withYear = false): string {
   const [year, month, dayOfMonth] = yyyyMmDd.split('-').map(Number);
   const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${String(dayOfMonth).padStart(2, '0')} ${names[(month ?? 1) - 1]}${withYear ? ` ${year}` : ''}`;
+}
+
+export const ALERT_LABEL: Record<AlertKind, string> = {
+  SITE_ARRIVAL: 'Arrives at a site',
+  SITE_DEPARTURE: 'Leaves a site',
+  OVERSPEED: 'Goes over the speed limit',
+  HARSH_DRIVING: 'Harsh acceleration, braking or cornering',
+  TRACKER_SILENT: 'Tracker goes silent',
+  POWER_UNPLUG: 'Tracker power is disconnected',
+  DRIVER_TAG: 'Unknown or missing driver tag',
+};
+export const ALERT_KINDS = Object.keys(ALERT_LABEL) as AlertKind[];
+export const SITE_ALERTS: AlertKind[] = ['SITE_ARRIVAL', 'SITE_DEPARTURE'];
+
+export const AUDIENCE_LABEL: Record<AlertAudience, string> = {
+  EVERYONE: 'Everyone',
+  DISPATCH: 'Administrators and dispatchers',
+  ADMINS: 'Administrators',
+  ME: 'Only me',
+};
+
+export const alertTone = (kind: AlertKind): 'critical' | 'warning' | 'blue' =>
+  kind === 'OVERSPEED' || kind === 'POWER_UNPLUG' ? 'critical' : kind === 'SITE_ARRIVAL' || kind === 'SITE_DEPARTURE' ? 'blue' : 'warning';
+
+/** An alert in words: what happened, and one line of what is known about it. */
+export function alertText(alert: FleetAlert): { title: string; detail: string } {
+  const d = alert.data;
+  const who = d.vehicle;
+  const by = d.driver ? `Driver ${d.driver}` : '';
+  const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+  switch (alert.kind) {
+    case 'SITE_ARRIVAL':
+      return { title: `${who} arrived at ${d.site}`, detail: d.vehicleName ?? '' };
+    case 'SITE_DEPARTURE':
+      return { title: `${who} left ${d.site}`, detail: d.staySeconds != null ? `After ${formatDuration(d.staySeconds)} there` : '' };
+    case 'OVERSPEED': {
+      const speed = d.speedKmh != null ? `${Math.round(d.speedKmh)} km/h` : '';
+      const limit = d.limitKmh != null ? `in a ${d.limitKmh} km/h limit` : d.eventType === 'DEVICE_OVERSPEED' ? 'reported by the tracker' : '';
+      return { title: `${who} went over the speed limit`, detail: join([speed, limit].filter(Boolean).join(' '), by) };
+    }
+    case 'HARSH_DRIVING':
+      return {
+        title: `${who}: ${(d.eventType ? EVENT_LABEL[d.eventType] : 'Harsh driving').toLowerCase()}`,
+        detail: join(d.speedKmh != null ? `At ${Math.round(d.speedKmh)} km/h` : '', by),
+      };
+    case 'TRACKER_SILENT':
+      return { title: `${who}: the tracker has gone silent`, detail: `Last record ${formatDateTime(alert.occurredAt)}` };
+    case 'POWER_UNPLUG':
+      return { title: `${who}: tracker power disconnected`, detail: by };
+    case 'DRIVER_TAG':
+      return d.eventType === 'NO_DRIVER_TAG'
+        ? { title: `${who}: a trip with no driver tag`, detail: d.tripStart ? `Trip started ${formatDateTime(d.tripStart)}` : '' }
+        : { title: `${who}: unknown driver tag`, detail: d.tag ? `Tag ${d.tag}` : '' };
+  }
+}
+
+/** A rule in words: "Arrives at a site · Harare depot · AFH 4821". */
+export function ruleText(rule: AlertRule): string {
+  const parts = [ALERT_LABEL[rule.kind]];
+  if (rule.kind === 'SITE_ARRIVAL' || rule.kind === 'SITE_DEPARTURE') {
+    parts.push(rule.geofenceName ? `${rule.geofenceName}${rule.siteRemoved ? ' (removed)' : ''}` : 'any site');
+  }
+  parts.push(rule.regNo ?? 'any vehicle');
+  return parts.join(' · ');
 }

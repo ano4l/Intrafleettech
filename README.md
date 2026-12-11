@@ -13,7 +13,7 @@ interface started from the Fourth Pillar design; its visual language is describe
 
 - `backend/` — Java 21, Spring Boot. Modules: `codec` (Teltonika Codec 8 / 8 Extended), `simulator` (simulated
   trackers and driving scenarios), `app` (API, ingest, processing).
-- `frontend/` — React and TypeScript, built with Vite. Live map, trips, drivers, events, sites, reports, and the
+- `frontend/` — React and TypeScript, built with Vite. Live map, trips, drivers, events, alerts, sites, reports, and the
   staff screens for clients and trackers.
 - `deploy/` — the development stack (PostgreSQL with TimescaleDB, Traccar) and the scripts that create its secrets
   and demonstration data.

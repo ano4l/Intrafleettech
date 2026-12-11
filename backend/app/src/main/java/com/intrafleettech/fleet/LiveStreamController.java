@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intrafleettech.auth.TokenService;
 import com.intrafleettech.fleet.FleetController.FleetViews;
 import com.intrafleettech.fleet.FleetController.LiveVehicle;
+import com.intrafleettech.notify.NotificationController.Notifications;
 import com.intrafleettech.tenancy.TenantContext;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,7 +31,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The client's vehicles as a stream of Server-Sent Events (progress.md P4-2): first every vehicle, then the ones
- * that changed, at most once per vehicle per interval.
+ * that changed, at most once per vehicle per interval. An {@code alerts} event says that the client has a new
+ * alert; it carries no alert, because who may see which is decided when the user reads them.
  *
  * <p>Each connection holds its request thread (a virtual thread) and reads the same client-scoped view as
  * {@code GET /api/v1/fleet/vehicles}, so a stream can only ever carry its own client's vehicles. The login token
@@ -46,6 +48,7 @@ public class LiveStreamController {
     private static final Logger log = LoggerFactory.getLogger(LiveStreamController.class);
 
     private final FleetViews views;
+    private final Notifications notifications;
     private final ObjectMapper json;
     private final JwtDecoder decoder;
     private final Duration interval;
@@ -55,15 +58,16 @@ public class LiveStreamController {
     private final Map<Long, Cached> latest = new ConcurrentHashMap<>();
     private volatile boolean stopping;
 
-    private record Cached(long atNanos, List<LiveVehicle> vehicles) {
+    private record Cached(long atNanos, List<LiveVehicle> vehicles, long newestAlert) {
     }
 
-    public LiveStreamController(FleetViews views, ObjectMapper json, TokenService tokens,
+    public LiveStreamController(FleetViews views, Notifications notifications, ObjectMapper json, TokenService tokens,
                                 @Value("${ift.stream.interval:3s}") Duration interval,
                                 @Value("${ift.stream.heartbeat:20s}") Duration heartbeat,
                                 @Value("${ift.stream.recheck:30s}") Duration recheck,
                                 @Value("${ift.stream.max-duration:1h}") Duration maxDuration) {
         this.views = views;
+        this.notifications = notifications;
         this.json = json;
         this.decoder = tokens.decoder();
         this.interval = interval;
@@ -94,6 +98,7 @@ public class LiveStreamController {
         long lastWrite = started;
         long lastCheck = started;
         boolean first = true;
+        long newestAlert = 0;
         try {
             while (!stopping) {
                 long now = System.nanoTime();
@@ -110,13 +115,20 @@ public class LiveStreamController {
                         return;
                     }
                 }
-                List<LiveVehicle> vehicles = current(tenant);
+                Cached current = current(tenant);
+                List<LiveVehicle> vehicles = current.vehicles();
                 if (first) {
                     vehicles.forEach(v -> sent.put(v.id(), v));
                     write(out, "snapshot", json.writeValueAsString(vehicles));
+                    newestAlert = current.newestAlert();
                     lastWrite = now;
                     first = false;
                 } else {
+                    if (current.newestAlert() > newestAlert) {
+                        newestAlert = current.newestAlert();
+                        write(out, "alerts", "{\"newest\":" + newestAlert + "}");
+                        lastWrite = now;
+                    }
                     List<LiveVehicle> changed = new ArrayList<>();
                     Map<Long, LiveVehicle> seen = new HashMap<>();
                     for (LiveVehicle vehicle : vehicles) {
@@ -152,15 +164,15 @@ public class LiveStreamController {
     }
 
     /** One read per client per interval, however many of its users are watching. */
-    private List<LiveVehicle> current(long tenant) {
+    private Cached current(long tenant) {
         long now = System.nanoTime();
         Cached cached = latest.get(tenant);
         if (cached != null && now - cached.atNanos() < interval.toNanos() * 9 / 10) {
-            return cached.vehicles();
+            return cached;
         }
-        List<LiveVehicle> vehicles = views.live();
-        latest.put(tenant, new Cached(now, vehicles));
-        return vehicles;
+        Cached fresh = new Cached(now, views.live(), notifications.newestOfClient());
+        latest.put(tenant, fresh);
+        return fresh;
     }
 
     private static void write(OutputStream out, String event, String data) throws IOException {

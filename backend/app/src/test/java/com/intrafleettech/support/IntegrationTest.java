@@ -20,6 +20,9 @@ import static org.mockito.Mockito.when;
         "ift.commands.dispatch-enabled=false",
         "ift.alerts.enabled=false",
         "ift.reports.rollup-enabled=false",
+        // Alerts are matched by hand; scenario data is "yesterday", which the default age limit would call old news.
+        "ift.notify.enabled=false",
+        "ift.notify.max-age=3d",
         // A live stream looks for changes five times a second and ends after two seconds, so a test can read one whole.
         "ift.stream.interval=200ms",
         "ift.stream.max-duration=2s",

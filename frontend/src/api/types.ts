@@ -439,3 +439,52 @@ export type ReportOverview = {
 export type InsightStatus = { available: boolean; reason: string | null };
 export type Insight = { answer: string; model: string; cached: boolean; createdAt: string };
 export type TenantReporting = { timezone: string; aiReports: boolean };
+
+export type AlertKind = 'SITE_ARRIVAL' | 'SITE_DEPARTURE' | 'OVERSPEED' | 'HARSH_DRIVING' | 'TRACKER_SILENT' | 'POWER_UNPLUG' | 'DRIVER_TAG';
+/** Who is told: all the client's users, administrators and dispatchers, administrators, or only the rule's maker. */
+export type AlertAudience = 'EVERYONE' | 'DISPATCH' | 'ADMINS' | 'ME';
+
+/** What an alert says, as it was when it happened. Which fields are present depends on the kind. */
+export type AlertData = {
+  vehicle: string;
+  vehicleName?: string;
+  driver?: string;
+  site?: string;
+  siteCategory?: SiteCategory;
+  eventId?: number;
+  eventType?: EventType;
+  limitKmh?: number;
+  speedKmh?: number;
+  staySeconds?: number;
+  tag?: string;
+  tripStart?: string;
+};
+
+export type FleetAlert = {
+  id: number;
+  kind: AlertKind;
+  vehicleId: number | null;
+  geofenceId: number | null;
+  occurredAt: string;
+  createdAt: string;
+  data: AlertData;
+  /** Newer than this user's "seen up to here" mark. */
+  unread: boolean;
+};
+export type AlertPage = { items: FleetAlert[]; unread: number; more: boolean };
+export type AlertUnread = { count: number; latestId: number };
+
+export type AlertRule = {
+  id: number;
+  kind: AlertKind;
+  geofenceId: number | null;
+  geofenceName: string | null;
+  siteRemoved: boolean;
+  vehicleId: number | null;
+  regNo: string | null;
+  audience: AlertAudience;
+  enabled: boolean;
+  /** A personal rule of the signed-in user. */
+  mine: boolean;
+  activeFrom: string;
+};

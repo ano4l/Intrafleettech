@@ -90,6 +90,12 @@ public class PlatformTenantController {
                 .param("name", request.name().trim())
                 .param("status", request.status() == null ? "ACTIVE" : request.status())
                 .query(Long.class).single();
+        // The alerts nobody should have to ask for (the same three V9 gave the clients that existed then).
+        db.jdbc().sql("""
+                        INSERT INTO notify_rule (tenant_id, kind, audience)
+                        VALUES (:t, 'OVERSPEED', 'EVERYONE'), (:t, 'TRACKER_SILENT', 'DISPATCH'), (:t, 'POWER_UNPLUG', 'DISPATCH')
+                        ON CONFLICT DO NOTHING""")
+                .param("t", id).update();
         return get(id);
     }
 

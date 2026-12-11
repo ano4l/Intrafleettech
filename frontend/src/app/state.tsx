@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiError, api, openStream, sessionStore } from '../api/client';
-import type { FleetSummary, LiveVehicle, Role, User } from '../api/types';
+import type { AlertUnread, FleetSummary, LiveVehicle, Role, User } from '../api/types';
 
 /** The signed-in user, or null. `ready` is false until a stored session has been checked. */
 export function useSession() {
@@ -74,6 +74,11 @@ type Live = {
   /** When the last change arrived over the stream. */
   updatedAt: number | null;
   refreshSummary: () => void;
+  /** Alerts this user has not seen; `latestId` is what to mark as seen. */
+  alerts: AlertUnread;
+  /** Goes up whenever the client has a new alert or the user's count was read again: lists reload on it. */
+  alertsVersion: number;
+  refreshAlerts: () => void;
 };
 
 const LiveContext = createContext<Live>({
@@ -83,13 +88,17 @@ const LiveContext = createContext<Live>({
   stream: 'off',
   updatedAt: null,
   refreshSummary: () => undefined,
+  alerts: { count: 0, latestId: 0 },
+  alertsVersion: 0,
+  refreshAlerts: () => undefined,
 });
 
 export const useLive = () => useContext(LiveContext);
 
 /**
  * The client's vehicles, kept current by the live stream: everything on connect, then the vehicles that changed.
- * The day's figures are read again every minute and when a vehicle changes status.
+ * The day's figures are read again every minute and when a vehicle changes status. The count of unseen alerts is
+ * read again when the stream says the client has a new one, and every minute in case the stream is down.
  */
 export function LiveFleet({ user, children }: { user: User; children: ReactNode }) {
   const [byId, setById] = useState<Map<number, LiveVehicle>>(new Map());
@@ -97,6 +106,8 @@ export function LiveFleet({ user, children }: { user: User; children: ReactNode 
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [summary, setSummary] = useState<FleetSummary>();
   const [summaryTick, setSummaryTick] = useState(0);
+  const [alerts, setAlerts] = useState<AlertUnread>({ count: 0, latestId: 0 });
+  const [alertsTick, setAlertsTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,6 +138,8 @@ export function LiveFleet({ user, children }: { user: User; children: ReactNode 
               for (const id of data as number[]) next.delete(id);
               return next;
             });
+          } else if (event === 'alerts') {
+            setAlertsTick(value => value + 1);
           }
         },
       },
@@ -145,6 +158,16 @@ export function LiveFleet({ user, children }: { user: User; children: ReactNode 
     };
   }, [summaryTick]);
 
+  useEffect(() => {
+    let current = true;
+    api.get<AlertUnread>('/alerts/unread').then(value => current && setAlerts(value), () => undefined);
+    const timer = setInterval(() => setAlertsTick(value => value + 1), 60_000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [alertsTick]);
+
   const value = useMemo<Live>(
     () => ({
       vehicles: [...byId.values()].sort((a, b) => a.regNo.localeCompare(b.regNo)),
@@ -153,8 +176,11 @@ export function LiveFleet({ user, children }: { user: User; children: ReactNode 
       stream,
       updatedAt,
       refreshSummary: () => setSummaryTick(tick => tick + 1),
+      alerts,
+      alertsVersion: alertsTick,
+      refreshAlerts: () => setAlertsTick(tick => tick + 1),
     }),
-    [byId, summary, stream, updatedAt],
+    [byId, summary, stream, updatedAt, alerts, alertsTick],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
