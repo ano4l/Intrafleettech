@@ -1,0 +1,37 @@
+# Runs the production stack on any machine with Docker, for a restore rehearsal or a trial (docs/runbook.md):
+#
+#   docker compose -p intrafleettech-rehearsal --env-file deploy/.env \
+#       -f deploy/docker-compose.prod.yml -f deploy/prod/docker-compose.rehearsal.yml up -d
+#
+# What it changes: everything listens on this machine only, on ports that do not clash with a real stack; the web
+# app answers on http://localhost:8088 and, with a certificate of Caddy's own making, on https://localhost:8443;
+# the nightly backup does not run (a rehearsal must never write into the real backup storage); alerts go nowhere
+# unless REHEARSAL_ALERT_WEBHOOK_URL is set. Its data lives in volumes of its own (the project name).
+name: intrafleettech-rehearsal
+
+services:
+  caddy:
+    environment:
+      IFT_SITE_ADDRESS: "localhost, http://localhost:8080"
+    ports: !override
+      - "127.0.0.1:${REHEARSAL_HTTP_PORT:-8088}:8080"
+      - "127.0.0.1:${REHEARSAL_HTTPS_PORT:-8443}:443"
+
+  app:
+    environment:
+      FRONTEND_ORIGIN: http://localhost:${REHEARSAL_HTTP_PORT:-8088}
+      IFT_ENVIRONMENT: rehearsal
+      IFT_ALERT_WEBHOOK_URL: ${REHEARSAL_ALERT_WEBHOOK_URL:-}
+      IFT_BACKUP_EXPECTED: ${REHEARSAL_BACKUP_EXPECTED:-false}
+      IFT_TLS_HOST: localhost
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  traccar:
+    ports: !override
+      - "127.0.0.1:${REHEARSAL_TRACKER_PORT:-5028}:5027"
+      - "127.0.0.1:${REHEARSAL_TRACCAR_WEB_PORT:-8083}:8082"
+
+  backup:
+    # Not started by "up": only "docker compose run backup restore ..." (or "now", with a destination of your own).
+    profiles: ["manual"]

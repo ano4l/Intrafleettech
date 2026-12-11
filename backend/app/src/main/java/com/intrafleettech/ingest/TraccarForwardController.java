@@ -41,14 +41,17 @@ public class TraccarForwardController {
     private static final Logger log = LoggerFactory.getLogger(TraccarForwardController.class);
 
     private final TelemetrySink sink;
+    private final com.intrafleettech.commands.CommandService commands;
     private final ObjectMapper json;
     private final byte[] secret;
     private final Semaphore writers;
     private final io.micrometer.core.instrument.Counter throttled;
 
-    public TraccarForwardController(TelemetrySink sink, ObjectMapper json, IftProperties properties,
+    public TraccarForwardController(TelemetrySink sink, com.intrafleettech.commands.CommandService commands,
+                                    ObjectMapper json, IftProperties properties,
                                     io.micrometer.core.instrument.MeterRegistry meters) {
         this.sink = sink;
+        this.commands = commands;
         this.json = json;
         this.writers = new Semaphore(Math.max(1, properties.ingest().forwardConcurrency()));
         this.throttled = meters.counter("ift.ingest.forward.throttled");
@@ -116,6 +119,12 @@ public class TraccarForwardController {
         try {
             if (position.isMissingNode() || imei == null) {
                 throw new IllegalArgumentException("payload has no position or device.uniqueId");
+            }
+            java.util.Optional<String> reply = TraccarPositionAdapter.commandReply(position);
+            if (reply.isPresent()) {
+                // A tracker's answer to a command, not a position (a database failure here gives 5xx: Traccar retries).
+                commands.recordReply(imei, reply.get(), TraccarPositionAdapter.parseTime(position.path("serverTime")));
+                return ResponseEntity.ok(new TelemetrySink.Result(0, 0, 0, List.of()));
             }
             record = TraccarPositionAdapter.toRecord(imei, position, TelemetryRecord.Source.TRACCAR);
         } catch (RuntimeException e) {

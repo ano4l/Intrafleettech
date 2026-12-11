@@ -54,6 +54,7 @@ public class ReconciliationTailer {
     private final TraccarDb traccar;
     private final SystemDb db;
     private final TelemetrySink sink;
+    private final com.intrafleettech.commands.CommandService commands;
     private final ObjectMapper json;
     private final IftProperties.Tailer settings;
     private final Clock clock;
@@ -85,8 +86,10 @@ public class ReconciliationTailer {
                     "id", Set.of("integer", "bigint"),
                     "uniqueid", Set.of("character varying", "text")));
 
-    public ReconciliationTailer(TraccarDb traccar, SystemDb db, TelemetrySink sink, ObjectMapper json,
+    public ReconciliationTailer(TraccarDb traccar, SystemDb db, TelemetrySink sink,
+                                com.intrafleettech.commands.CommandService commands, ObjectMapper json,
                                 IftProperties properties, Clock clock, MeterRegistry meters) {
+        this.commands = commands;
         this.traccar = traccar;
         this.db = db;
         this.sink = sink;
@@ -159,6 +162,9 @@ public class ReconciliationTailer {
     public record RunSummary(int rowsRead, int recovered, long cursor) {
     }
 
+    private record Reply(String imei, String text, Instant at) {
+    }
+
     @Scheduled(fixedDelayString = "${ift.ingest.tailer.interval:30s}", initialDelayString = "${ift.ingest.tailer.initial-delay:PT30S}")
     public void scheduled() {
         try {
@@ -216,12 +222,20 @@ public class ReconciliationTailer {
                     break;
                 }
                 List<TelemetryRecord> records = new ArrayList<>(due.size());
+                List<Reply> replies = new ArrayList<>();
                 for (Row row : due) {
                     if (processed.contains(row.id())) {
                         continue; // read again only because it lies in the overlap
                     }
                     try {
-                        records.add(TraccarPositionAdapter.toRecord(row.imei(), toPositionJson(row),
+                        JsonNode position = toPositionJson(row);
+                        java.util.Optional<String> reply = TraccarPositionAdapter.commandReply(position);
+                        if (reply.isPresent()) {
+                            // A tracker's answer to a command, not a position; a no-op if the forwarder delivered it.
+                            replies.add(new Reply(row.imei(), reply.get(), row.serverTime().toInstant(ZoneOffset.UTC)));
+                            continue;
+                        }
+                        records.add(TraccarPositionAdapter.toRecord(row.imei(), position,
                                 TelemetryRecord.Source.TRACCAR_TAILER));
                     } catch (RuntimeException e) {
                         sink.quarantineMalformed(TelemetryRecord.Source.TRACCAR_TAILER.name(), row.imei(),
@@ -231,6 +245,8 @@ public class ReconciliationTailer {
                 if (!records.isEmpty()) {
                     recovered += sink.ingest(records, null, null, null).inserted();
                 }
+                // Outside the try above: a database failure must fail the run, not quarantine the reply.
+                replies.forEach(reply -> commands.recordReply(reply.imei(), reply.text(), reply.at()));
                 due.forEach(row -> processed.add(row.id()));
                 read += due.size();
                 from = due.getLast().id();

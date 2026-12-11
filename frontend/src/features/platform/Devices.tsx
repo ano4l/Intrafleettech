@@ -5,6 +5,7 @@ import type { ClientVehicle, Device, Diagnostics, Tenant } from '../../api/types
 import type { Navigate } from '../../app/App';
 import { useAction, useLoad, useNow } from '../../app/state';
 import { DataTable, Dialog, ErrorLine, Field, KeyValues, Loaded, Notice, PageHeader, StatusPill, WorkspacePanel, type Tone } from '../../components/ModulePrimitives';
+import { TrackerBenchReport, TrackerCommands } from './TrackerTools';
 import { count, formatAgo, formatDateTime, formatDuration, formatPlace, formatSpeed } from '../../lib/format';
 
 const STATUS_TONE: Record<Device['status'], Tone> = { STOCK: 'neutral', ACTIVE: 'healthy', RETIRED: 'critical' };
@@ -90,7 +91,7 @@ function DeviceDetail({ device, tenants, tenantName, onChanged }: { device: Devi
     if (await action.run(() => api.put(`${base}/settings`, { ignitionSource, offlineAfterS: offlineAfter ? Number(offlineAfter) : null }))) onChanged();
   };
 
-  return <section className="module-layout">
+  return <><section className="module-layout">
     <WorkspacePanel className="module-primary" eyebrow={`TRACKER ${device.imei}`} title="What it has been sending" meta="From the newest record and the last 24 hours"
       action={<button className="text-button" onClick={diagnostics.reload}>Refresh</button>}>
       <Loaded state={diagnostics}>{data => <>
@@ -148,7 +149,10 @@ function DeviceDetail({ device, tenants, tenantName, onChanged }: { device: Devi
       </WorkspacePanel>
     </aside>
     {assigning && <AssignForm device={device} tenants={tenants} onClose={() => setAssigning(false)} onSaved={() => { setAssigning(false); onChanged(); }}/>}
-  </section>;
+  </section>
+  <TrackerCommands device={device}/>
+  <TrackerBenchReport device={device}/>
+  </>;
 }
 
 function AssignForm({ device, tenants, onClose, onSaved }: { device: Device; tenants: Tenant[]; onClose: () => void; onSaved: () => void }) {

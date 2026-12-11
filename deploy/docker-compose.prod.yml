@@ -1,0 +1,171 @@
+# Production stack (progress.md P6-2): one server, four services and the backup job.
+#
+#   deploy/prod/new-prod-env.sh ...        writes deploy/.env (once per server; see docs/runbook.md)
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+#
+# Reachable from outside: 80 and 443 (Caddy) and the tracker port (Traccar). Nothing else is published, except
+# Traccar's own screen on the server's loopback address, for an SSH tunnel.
+# Memory limits follow progress.md section 2.2 for a 4 GB server.
+name: intrafleettech
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    image: ${IFT_IMAGE_PREFIX:-ghcr.io/ano4l/intrafleettech}-web:${IFT_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/web/Dockerfile
+      args:
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      IFT_SITE_ADDRESS: ${IFT_SITE_ADDRESS:-${IFT_WEB_DOMAIN:?set in deploy/.env}}
+    ports:
+      - "${IFT_HTTP_PORT:-80}:80"
+      - "${IFT_HTTPS_PORT:-443}:443"
+    volumes:
+      # Certificates and their keys. Losing this volume only costs a new certificate.
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+    logging: *logging
+
+  app:
+    image: ${IFT_IMAGE_PREFIX:-ghcr.io/ano4l/intrafleettech}-app:${IFT_VERSION:-latest}
+    build:
+      context: ../backend
+      dockerfile: app/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Only what the application uses: it never gets the database superuser's or Traccar's own password.
+    environment:
+      IFT_DB_URL: jdbc:postgresql://postgres:5432/ift
+      TRACCAR_DB_URL: jdbc:postgresql://postgres:5432/traccar
+      TRACCAR_API_URL: http://traccar:8082
+      IFT_OWNER_PASSWORD: ${IFT_OWNER_PASSWORD:?}
+      IFT_APP_PASSWORD: ${IFT_APP_PASSWORD:?}
+      IFT_SYSTEM_PASSWORD: ${IFT_SYSTEM_PASSWORD:?}
+      IFT_TRACCAR_READER_PASSWORD: ${IFT_TRACCAR_READER_PASSWORD:?}
+      IFT_INGEST_SECRET: ${IFT_INGEST_SECRET:?}
+      IFT_JWT_SECRET: ${IFT_JWT_SECRET:?}
+      IFT_ADMIN_EMAIL: ${IFT_ADMIN_EMAIL:?}
+      IFT_ADMIN_PASSWORD: ${IFT_ADMIN_PASSWORD:?}
+      TRACCAR_ADMIN_EMAIL: ${TRACCAR_ADMIN_EMAIL:?}
+      TRACCAR_ADMIN_PASSWORD: ${TRACCAR_ADMIN_PASSWORD:?}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://${IFT_WEB_DOMAIN}}
+      # Alerts (progress.md P6-4)
+      IFT_ENVIRONMENT: ${IFT_ENVIRONMENT:-production}
+      IFT_ALERT_WEBHOOK_URL: ${IFT_ALERT_WEBHOOK_URL:-}
+      IFT_ALERT_WEBHOOK_FORMAT: ${IFT_ALERT_WEBHOOK_FORMAT:-ntfy}
+      IFT_ALERT_WEBHOOK_TOKEN: ${IFT_ALERT_WEBHOOK_TOKEN:-}
+      IFT_ALERT_MIN_EXPECTED: ${IFT_ALERT_MIN_EXPECTED:-1}
+      IFT_BACKUP_EXPECTED: "true"
+      # The certificate is read from the proxy next door, asked for by the public name.
+      IFT_TLS_HOST: ${IFT_TLS_HOST-${IFT_WEB_DOMAIN}}
+      IFT_TLS_CONNECT: caddy:443
+      TZ: UTC
+    # The image gives the JVM 75% of this as heap: 768 MB.
+    mem_limit: 1024m
+    logging: *logging
+
+  traccar:
+    image: traccar/traccar:6.18.1-debian
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_PASSWORD: ${TRACCAR_DB_PASSWORD:?}
+      # Traccar writes its timestamps in the JVM's time zone and the application reads them as UTC.
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -Xmx768m
+      FORWARD_URL: http://app:8080/internal/ingest/traccar/positions
+      FORWARD_HEADER: "X-Ingest-Secret: ${IFT_INGEST_SECRET:?}"
+    volumes:
+      # Limits Traccar to the Teltonika protocol (P6-1): no other tracker port is even opened.
+      - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      - traccar-logs:/opt/traccar/logs
+    ports:
+      - "${IFT_TRACKER_PORT:-5027}:5027"
+      # Traccar's own screen, for diagnosis only: ssh -L 8082:127.0.0.1:8082 <server>
+      - "127.0.0.1:${IFT_TRACCAR_WEB_PORT:-8082}:8082"
+    mem_limit: 1152m
+    logging: *logging
+
+  postgres:
+    image: timescale/timescaledb:2.32.2-pg17
+    restart: unless-stopped
+    # With the memory limit below, the image's own tuning allows only 25 connections, and Traccar alone holds 20:
+    # the application then cannot connect at all (found by the restore rehearsal, 2026-12-11). Needed: Traccar 20,
+    # the application's three pools and its migrations about 30, the backup job and an administrator a few.
+    command: ["postgres", "-c", "max_connections=80"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+      TIMESCALEDB_TELEMETRY: "off"
+      IFT_OWNER_PASSWORD: ${IFT_OWNER_PASSWORD:?}
+      IFT_APP_PASSWORD: ${IFT_APP_PASSWORD:?}
+      IFT_SYSTEM_PASSWORD: ${IFT_SYSTEM_PASSWORD:?}
+      TRACCAR_DB_PASSWORD: ${TRACCAR_DB_PASSWORD:?}
+      IFT_TRACCAR_READER_PASSWORD: ${IFT_TRACCAR_READER_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb/010-ift.sh:/docker-entrypoint-initdb.d/010-ift.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ift"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    # The image sizes PostgreSQL's memory settings from this limit when the data directory is first created.
+    mem_limit: 1024m
+    shm_size: 256m
+    logging: *logging
+
+  # Nightly encrypted dumps of both databases, sent off the server (progress.md P6-3; docs/runbook.md).
+  backup:
+    image: ${IFT_IMAGE_PREFIX:-ghcr.io/ano4l/intrafleettech}-backup:${IFT_VERSION:-latest}
+    build:
+      context: ./backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      # Time of the nightly run, UTC.
+      BACKUP_AT: ${BACKUP_AT:-01:30}
+      # The public half of an age key pair. The private half is NOT kept on this server.
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      # Where the dumps go: an rclone destination, normally offsite:<bucket>/<folder> with the settings below.
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-3}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${BACKUP_S3_REGION:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      TZ: UTC
+    volumes:
+      - backups:/backups
+    mem_limit: 256m
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:
+  traccar-logs:
+  backups:

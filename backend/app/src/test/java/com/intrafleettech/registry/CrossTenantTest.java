@@ -51,6 +51,12 @@ class CrossTenantTest extends IntegrationTest {
             "GET /api/v1/platform/devices/{id}/assignments", "POST /api/v1/platform/devices/{id}/assign",
             "POST /api/v1/platform/devices/{id}/activate", "POST /api/v1/platform/devices/{id}/retire",
             "POST /api/v1/platform/devices/{id}/reinstate",
+            // CommandsTest.onlyStaffSendCommandsAndOnlyTheAllowedOnes
+            "GET /api/v1/platform/devices/{deviceId}/commands", "POST /api/v1/platform/devices/{deviceId}/commands",
+            "DELETE /api/v1/platform/devices/{deviceId}/commands/{commandId}",
+            // BenchReportTest.theReportCountsWhatTheTrackerSent
+            "GET /api/v1/platform/devices/{id}/bench-report", "GET /api/v1/platform/devices/{id}/records",
+            "GET /api/v1/platform/ops/status", "POST /api/v1/platform/ops/test-alert", // staff only; counts, no client data
             "POST /internal/ingest/traccar/positions"
     );
 

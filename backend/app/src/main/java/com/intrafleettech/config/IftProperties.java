@@ -13,7 +13,8 @@ public record IftProperties(
         Auth auth,
         Bootstrap bootstrap,
         Cors cors,
-        Processing processing
+        Processing processing,
+        Commands commands
 ) {
 
     public record Db(String url, String appPassword, String systemPassword) {
@@ -79,5 +80,19 @@ public record IftProperties(
     }
 
     public record Cors(String allowedOrigin) {
+    }
+
+    /**
+     * Text commands to trackers (progress.md P5-5).
+     *
+     * @param allowed       command words staff may send; anything else is refused. Output switching and vehicle
+     *                      control commands must stay off this list during the pilot
+     * @param defaultExpiry how long a command waits for its tracker to connect when the caller gives no time
+     * @param maxExpiry     the longest a caller may ask for
+     * @param replyTimeout  how long a sent command waits for the tracker's reply before the next one may go
+     * @param maxQueued     commands that may wait for one tracker at a time
+     */
+    public record Commands(java.util.List<String> allowed, Duration defaultExpiry, Duration maxExpiry,
+                           Duration replyTimeout, int maxQueued) {
     }
 }

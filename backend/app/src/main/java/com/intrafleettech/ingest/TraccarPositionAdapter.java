@@ -30,6 +30,16 @@ public final class TraccarPositionAdapter {
     private TraccarPositionAdapter() {
     }
 
+    /**
+     * The text of a tracker's reply to a command, if this "position" is one. Traccar reports a reply (Codec 12) as a
+     * position carrying a "result" attribute, with the tracker's last known place copied in and the time of the
+     * reply as its time. It is not a position: stored as one it would put the vehicle at an old place at a new time.
+     */
+    public static java.util.Optional<String> commandReply(JsonNode position) {
+        JsonNode result = position.path("attributes").path("result");
+        return result.isMissingNode() || result.isNull() ? java.util.Optional.empty() : java.util.Optional.of(result.asText());
+    }
+
     public static TelemetryRecord toRecord(String imei, JsonNode position, TelemetryRecord.Source source) {
         JsonNode attributes = position.path("attributes");
         Map<String, Object> readings = new LinkedHashMap<>();

@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
@@ -54,9 +55,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "ift.ingest.tailer.interval=PT1H",
         "ift.ingest.tailer.lag=0s",
         "ift.gateway.sync-enabled=false",
+        "ift.alerts.enabled=false",
         // Spring keeps this context alive while later test classes run against the same database; a scheduler
         // here would process their trackers behind their backs. The soak runs its own processing loop instead.
         "ift.processing.enabled=false",
+        "ift.commands.dispatch-enabled=false",
         "ift.auth.login-attempts-per-minute=100000",
         "ift.traccar.api-email=gateway@test.invalid",
         "ift.traccar.api-password=gateway-test-password"
@@ -138,6 +141,88 @@ class TraccarGatewayTest extends ApiTestSupport {
             }
             Thread.sleep(250);
         }
+    }
+
+    @Autowired
+    private com.intrafleettech.commands.CommandService commandService;
+
+    /**
+     * P5-5 against the real gateway: a command waits while the tracker is away (and Traccar does not keep it), goes
+     * down the tracker's connection as plain text once it is connected, and the tracker's reply comes back through
+     * ingest and is stored against the command, not as a position.
+     */
+    @Test
+    void aCommandGoesDownTheTrackersConnectionAndItsReplyComesBack() throws Exception {
+        String imei = newRegisteredTracker();
+        String staff = platformToken();
+        long device = systemDb.jdbc().sql("SELECT id FROM device WHERE imei = :imei").param("imei", imei).query(Long.class).single();
+        String path = "/api/v1/platform/devices/" + device + "/commands";
+        String answered = "SELECT count(*) FROM command_log c JOIN device d ON d.id = c.device_id WHERE d.imei = :imei AND c.status = 'ANSWERED'";
+
+        JsonNode waiting = body(perform(post(path), staff, Map.of("command", "GetVer")));
+        assertThat(waiting.get("status").asText()).isEqualTo("QUEUED");
+        assertThat(waiting.get("note").asText()).contains("not connected");
+
+        try (SimulatedTracker tracker = connect(imei)) {
+            assertThat(tracker.send(List.of(GoldenRecord.allPilotReadings(Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS))))).isEqualTo(1);
+            await("the position", () -> count(POSITIONS, imei) == 1);
+            // Traccar did not keep the command itself: connecting brings nothing until we send it.
+            assertThat(tracker.pollCommands(Duration.ofSeconds(2))).isZero();
+            assertThat(body(perform(get(path), staff)).get("connection").asText()).isEqualTo("online");
+
+            commandService.dispatchDue();
+            assertThat(tracker.pollCommands(Duration.ofSeconds(5))).isEqualTo(1);
+            // Exactly the text, with nothing added: this is what a real tracker has to parse.
+            assertThat(tracker.receivedCommands()).containsExactly("getver");
+            await("the reply to the first command", () -> count(answered, imei) == 1);
+
+            // Connected: the next one goes out at once.
+            JsonNode second = body(perform(post(path), staff, Map.of("command", "getparam 2004;2005")));
+            assertThat(second.get("status").asText()).isEqualTo("SENT");
+            assertThat(tracker.pollCommands(Duration.ofSeconds(5))).isEqualTo(1);
+            assertThat(tracker.receivedCommands()).containsExactly("getver", "getparam 2004;2005");
+            await("the reply to the second command", () -> count(answered, imei) == 2);
+        }
+        JsonNode list = body(perform(get(path), staff)).get("commands");
+        assertThat(list).hasSize(2);
+        assertThat(list.get(0).get("response").asText()).isEqualTo("SIM getparam 2004;2005");
+        assertThat(list.get(1).get("response").asText()).isEqualTo("SIM getver");
+        // The replies are not positions.
+        assertThat(count(POSITIONS, imei)).isEqualTo(1);
+
+        // Traccar keeps each reply in its own position table, where the tailer reads it again. The time stored with
+        // the answer must be exactly Traccar's, or that second reading could be taken for another command's answer.
+        List<java.sql.Timestamp> traccarTimes = traccarDb.jdbc().sql("""
+                        SELECT p.servertime FROM tc_positions p JOIN tc_devices d ON d.id = p.deviceid
+                        WHERE d.uniqueid = :imei AND p.attributes LIKE '%"result"%' ORDER BY p.id""")
+                .param("imei", imei).query(java.sql.Timestamp.class).list();
+        assertThat(traccarTimes).hasSize(2);
+        List<java.time.OffsetDateTime> ours = systemDb.jdbc().sql("SELECT responded_at FROM command_log WHERE device_id = :d ORDER BY id")
+                .param("d", device).query(java.time.OffsetDateTime.class).list();
+        for (int i = 0; i < 2; i++) {
+            assertThat(ours.get(i).toLocalDateTime()).isEqualTo(traccarTimes.get(i).toLocalDateTime());
+        }
+        // An older command that never got its reply: the tailer's second reading of the replies must not answer it.
+        long silent = systemDb.jdbc().sql("""
+                        INSERT INTO command_log (tenant_id, device_id, command, status, expires_at, sent_at)
+                        SELECT tenant_id, id, 'getinfo', 'NO_REPLY', now() + interval '1 hour', now() - interval '1 minute'
+                        FROM device WHERE id = :d RETURNING id""")
+                .param("d", device).query(Long.class).single();
+        tailer.runOnce();
+        assertThat(systemDb.jdbc().sql("SELECT status FROM command_log WHERE id = :id").param("id", silent).query(String.class).single())
+                .isEqualTo("NO_REPLY");
+        assertThat(count(answered, imei)).isEqualTo(2);
+        assertThat(count(POSITIONS, imei)).isEqualTo(1);
+
+        // The tracker has gone again: the next command waits.
+        await("Traccar to notice the tracker has gone", () -> {
+            try {
+                return "offline".equals(body(perform(get(path), staff)).get("connection").asText());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(body(perform(post(path), staff, Map.of("command", "getinfo"))).get("status").asText()).isEqualTo("QUEUED");
     }
 
     @Test
@@ -245,8 +330,8 @@ class TraccarGatewayTest extends ApiTestSupport {
                 new com.intrafleettech.config.IftProperties.Tailer(true, Duration.ofHours(1), lag, 1000, 1000),
                 p.ingest().forwardConcurrency());
         var custom = new com.intrafleettech.config.IftProperties(p.db(), p.traccar(), ingest, p.gateway(), p.auth(),
-                p.bootstrap(), p.cors(), p.processing());
-        return new ReconciliationTailer(traccarDb, systemDb, telemetrySink, objectMapper, custom, java.time.Clock.systemUTC(),
+                p.bootstrap(), p.cors(), p.processing(), p.commands());
+        return new ReconciliationTailer(traccarDb, systemDb, telemetrySink, commandService, objectMapper, custom, java.time.Clock.systemUTC(),
                 meterRegistry);
     }
 

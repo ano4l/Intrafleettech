@@ -16,6 +16,11 @@ interface started from the Fourth Pillar design; its visual language is describe
   clients and trackers.
 - `deploy/` — the development stack (PostgreSQL with TimescaleDB, Traccar) and the scripts that create its secrets
   and demonstration data.
+- `deploy/docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/backup/`, `deploy/prod/` — the production stack: HTTPS
+  proxy, nightly encrypted backups with a tested restore, server set-up and release scripts. `docs/runbook.md` is
+  the operations manual; `.github/workflows/` builds, tests and releases.
+- `deploy/bench/` and `docs/` — for the bench session with real trackers: the runbook (`docs/bench-runbook.md`), the
+  draft configuration profile, the vehicle support table, and a script that compares our decoding with flespi's.
 
 ## Run it locally
 

@@ -249,3 +249,47 @@ export type Diagnostics = {
 };
 
 export type TenantSettings = Record<string, number | null>;
+
+/** A text command sent to a tracker, and what became of it. */
+export type TrackerCommand = {
+  id: number;
+  deviceId: number;
+  userId: number | null;
+  sentBy: string | null;
+  command: string;
+  status: 'QUEUED' | 'SENT' | 'ANSWERED' | 'NO_REPLY' | 'EXPIRED' | 'CANCELLED';
+  createdAt: string;
+  expiresAt: string;
+  sentAt: string | null;
+  response: string | null;
+  respondedAt: string | null;
+  note: string | null;
+};
+
+export type CommandList = {
+  /** online, offline, unknown (no data for a while) or unavailable */
+  connection: string;
+  allowed: string[];
+  commands: TrackerCommand[];
+};
+
+/** What one tracker sent in a period, counted from the stored records. */
+export type BenchReport = {
+  deviceId: number;
+  imei: string;
+  model: string;
+  from: string;
+  to: string;
+  totals: {
+    records: number; first: string | null; last: string | null; perDay: number; withFix: number;
+    forwarded: number; reconciled: number; lateRecords: number;
+    delayP50S: number | null; delayP95S: number | null; delayMaxS: number | null;
+  };
+  days: { day: string; records: number }[];
+  gaps: { from: string; to: string; seconds: number }[];
+  readings: { key: string; records: number; share: number; min: number | null; max: number | null; distinct: number; last: string; known: boolean }[];
+  tags: { value: string; records: number; first: string; last: string }[];
+  events: { eventIoId: number; key: string | null; records: number; first: string; last: string; values: string[] }[];
+  quarantined: { reason: string; records: number }[];
+  storage: { avgRecordBytes: number | null; tableBytes: number | null; tableRecords: number | null; tableBytesPerRecord: number | null };
+};

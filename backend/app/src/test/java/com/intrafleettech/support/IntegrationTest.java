@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
         "ift.ingest.tailer.enabled=false",
         "ift.gateway.sync-enabled=false",
         "ift.processing.enabled=false",
+        "ift.commands.dispatch-enabled=false",
+        "ift.alerts.enabled=false",
         // A live stream looks for changes five times a second and ends after two seconds, so a test can read one whole.
         "ift.stream.interval=200ms",
         "ift.stream.max-duration=2s",

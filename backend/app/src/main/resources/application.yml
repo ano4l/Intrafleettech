@@ -72,6 +72,34 @@ ift:
     workers: 2
     checkpoint-every: 1h
     page-size: 5000
+  commands:
+    # Whether queued commands are sent in the background; staff can still queue them when this is off.
+    dispatch-enabled: true
+    dispatch-interval: 5s
+    # The only command words staff may send. Nothing that switches an output or controls the vehicle (setdigout,
+    # the lvcan door and engine commands): no immobiliser in the pilot (progress.md P5-5).
+    # Only words with a source are listed: getinfo and getver (research notes), getgps and getimeiccid (flespi's
+    # FMC150 / FMC920 pages), getparam and setparam. Add others once checked against the model's own command list.
+    allowed: getinfo, getver, getgps, getimeiccid, getparam, setparam
+    default-expiry: 1h
+    max-expiry: 24h
+    reply-timeout: 60s
+    max-queued: 20
+  alerts:
+    # The platform's own alerts (progress.md P6-4). Limits are in ops/AlertProperties; these are the ones a
+    # deployment sets. Without a webhook, alerts are only logged and shown to staff at /api/v1/platform/ops/status.
+    enabled: true
+    interval: 60s
+    environment: ${IFT_ENVIRONMENT:development}
+    webhook-url: ${IFT_ALERT_WEBHOOK_URL:}
+    # ntfy (a push to a phone) or json (a Slack-style incoming webhook)
+    webhook-format: ${IFT_ALERT_WEBHOOK_FORMAT:ntfy}
+    webhook-token: ${IFT_ALERT_WEBHOOK_TOKEN:}
+    # Raise this once several trucks are always on the road: one truck out of coverage then pages nobody.
+    min-expected: ${IFT_ALERT_MIN_EXPECTED:1}
+    backup-expected: ${IFT_BACKUP_EXPECTED:false}
+    tls-host: ${IFT_TLS_HOST:}
+    tls-connect: ${IFT_TLS_CONNECT:}
   auth:
     jwt-secret: ${IFT_JWT_SECRET:}
     access-token-ttl: 15m

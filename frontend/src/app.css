@@ -152,3 +152,15 @@ button.event-main:hover b { color: var(--blue); }
   .work-panel > .panel-head > div:first-child { flex: 1 1 100%; }
   .work-panel > .panel-head .range { max-width: 100%; overflow-x: auto; }
 }
+
+/* Tracker tools (staff): commands and the bench report */
+.module-layout ~ .work-panel { margin-top: 16px; }
+.command-input { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; min-width: min(360px, 70vw); }
+.command-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command-text.answer { display: block; max-width: 520px; color: var(--ink, inherit); }
+.shortcut-row { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.shortcut-row .secondary-button { min-height: 30px; padding: 4px 10px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.panel-body.tight { padding-block: 0; }
+.panel-body.tight:empty { display: none; }
+.panel-actions { display: inline-flex; align-items: center; gap: 10px; }
+.panel-actions select { min-height: 30px; padding: 2px 8px; font-size: 12px; border: 1px solid var(--line, #d7dce5); border-radius: 8px; background: #fff; }

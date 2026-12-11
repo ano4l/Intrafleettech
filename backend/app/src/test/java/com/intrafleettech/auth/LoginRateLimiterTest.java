@@ -36,7 +36,7 @@ class LoginRateLimiterTest {
         IftProperties properties = new IftProperties(null, null, null, null,
                 new IftProperties.Auth("x", Duration.ofMinutes(15), Duration.ofDays(30), Duration.ofDays(90), 5, 50,
                         Duration.ofMinutes(15), 3),
-                null, null, null);
+                null, null, null, null);
         return new LoginRateLimiter(properties, clock);
     }
 

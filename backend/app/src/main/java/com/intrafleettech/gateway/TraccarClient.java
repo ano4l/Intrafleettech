@@ -189,6 +189,58 @@ public class TraccarClient {
         }
     }
 
+    /** What became of a command handed to Traccar. */
+    public enum Delivery {
+        /** Written to the tracker's open connection. */
+        SENT,
+        /** The tracker has no open connection; nothing was sent or kept. */
+        NOT_CONNECTED
+    }
+
+    /**
+     * Sends a text command down the tracker's open connection (Codec 12). Traccar is told not to keep the command
+     * when the tracker is not connected ("noQueue"): its own queue has no expiry, ours does.
+     *
+     * @throws TraccarException if Traccar cannot be reached or refuses for another reason
+     */
+    public Delivery sendCommand(long traccarDeviceId, String text) {
+        checkAccountOnce();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("deviceId", traccarDeviceId);
+        body.put("type", "custom");
+        body.put("attributes", Map.of("data", text, "noQueue", true));
+        try {
+            HttpStatusCode status = client.post().uri("/api/commands/send").contentType(MediaType.APPLICATION_JSON)
+                    .body(body).retrieve().toBodilessEntity().getStatusCode();
+            if (status.value() == 202) {
+                // Traccar says it queued the command, which "noQueue" should have prevented.
+                log.warn("Traccar queued a command for device {} instead of refusing it; it has no expiry there", traccarDeviceId);
+            }
+            return Delivery.SENT;
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 401) {
+                accountChecked = false;
+            }
+            String reply = e.getResponseBodyAsString();
+            if (reply != null && reply.contains("Failed to send command")) {
+                return Delivery.NOT_CONNECTED;
+            }
+            throw new TraccarException("Traccar refused the command: HTTP " + e.getStatusCode().value(), e);
+        } catch (RestClientException e) {
+            throw new TraccarException("Traccar unreachable at " + settings.apiUrl(), e);
+        }
+    }
+
+    /** Traccar's view of the tracker's connection: "online", "offline" or "unknown". */
+    public String connectionStatus(long traccarDeviceId) {
+        checkAccountOnce();
+        JsonNode list = call(() -> client.get().uri("/api/devices?id={id}", traccarDeviceId).retrieve().body(JsonNode.class));
+        if (list != null && list.isArray() && !list.isEmpty()) {
+            return list.get(0).path("status").asText("unknown");
+        }
+        return "unknown";
+    }
+
     private void update(long id, String imei, String name, boolean disabled) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", id);
