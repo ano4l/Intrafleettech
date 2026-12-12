@@ -61,7 +61,8 @@ class CrossTenantTest extends IntegrationTest {
             "GET /api/v1/geofences", "POST /api/v1/geofences", "PUT /api/v1/geofences/{id}", "DELETE /api/v1/geofences/{id}",
             "GET /api/v1/geofences/visits",
             // Reports: ReportsTest.aClientsReportHoldsOnlyItsOwnFleet; AI summaries are built from that same report
-            "GET /api/v1/reports/overview", "GET /api/v1/reports/export", "GET /api/v1/reports/insights/status",
+            "GET /api/v1/reports/overview", "GET /api/v1/reports/export", "GET /api/v1/reports/pdf",
+            "GET /api/v1/reports/insights/status",
             "POST /api/v1/reports/insights",
             "GET /api/v1/platform/tenants/{id}/reporting", "PUT /api/v1/platform/tenants/{id}/reporting", // staff only
             // Alerts and alert rules: NotificationsTest.aClientSeesOnlyItsOwnAlertsAndRules

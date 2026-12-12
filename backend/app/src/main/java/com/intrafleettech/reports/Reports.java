@@ -193,6 +193,12 @@ public class Reports {
         return period;
     }
 
+    /** The client's own name, as staff entered it. */
+    public String clientName() {
+        return db.jdbc().sql("SELECT name FROM tenant WHERE id = :t")
+                .param("t", TenantContext.requireTenantId()).query(String.class).optional().orElse("");
+    }
+
     public ZoneId zone() {
         String name = db.jdbc().sql("SELECT timezone FROM tenant WHERE id = :t")
                 .param("t", TenantContext.requireTenantId()).query(String.class).optional().orElse("UTC");

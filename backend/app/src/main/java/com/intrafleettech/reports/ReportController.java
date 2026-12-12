@@ -11,6 +11,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -83,6 +85,24 @@ public class ReportController {
     Overview read(Period period) {
         rollup.refresh(TenantContext.requireTenantId(), period.previous().from(), period.to());
         return reports.overview(period);
+    }
+
+    /**
+     * The whole report as a PDF: the figures of {@link #overview}, the comparison with the period before, distance
+     * over time and the four tables. Built in memory: a year of 200 vehicles is a few pages.
+     */
+    @GetMapping("/pdf")
+    public ResponseEntity<byte[]> pdf(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to)
+            throws IOException {
+        Period period = reports.period(from, to);
+        byte[] file = ReportPdf.render(read(period), reports.clientName());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"fleet-report-" + period.from() + "-to-" + period.to() + ".pdf\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(file);
     }
 
     /**

@@ -3,6 +3,9 @@ package com.intrafleettech.reports;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.intrafleettech.support.FleetTestSupport;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -221,6 +224,45 @@ class ReportsTest extends FleetTestSupport {
         assertThat(ReportController.cell("-1+1")).isEqualTo("'-1+1");
         assertThat(ReportController.cell("Smith, J \"Jo\"")).isEqualTo("\"Smith, J \"\"Jo\"\"\"");
         assertThat(ReportController.cell(-12.5)).as("a number stays a number").isEqualTo("-12.5");
+    }
+
+    private String pdfText(MvcResult result) throws Exception {
+        assertThat(status(result)).isEqualTo(200);
+        assertThat(result.getResponse().getContentType()).isEqualTo("application/pdf");
+        try (PDDocument document = Loader.loadPDF(result.getResponse().getContentAsByteArray())) {
+            return new PDFTextStripper().getText(document);
+        }
+    }
+
+    /** The layout itself is checked in ReportPdfTest; here, that the file holds this client's report and no other's. */
+    @Test
+    void theWholeReportComesAsAPdf() throws Exception {
+        TenantFixture mine = newTenant("Report PDF A");
+        Fleet fleet = workingFleet(mine);
+        TenantFixture other = newTenant("Report PDF B");
+        Fleet theirs = fleet(other);
+        String name = systemDb.jdbc().sql("SELECT name FROM tenant WHERE id = ?").param(1, mine.tenantId())
+                .query(String.class).single();
+        JsonNode totals = overview(mine.adminToken()).get("totals");
+
+        MvcResult result = perform(get("/api/v1/reports/pdf?" + period()), mine.adminToken());
+        String text = pdfText(result);
+        assertThat(result.getResponse().getHeader("Content-Disposition")).contains("attachment").contains("fleet-report-")
+                .endsWith(".pdf\"");
+        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(text).contains(name, fleet.regNo(), "Distance per day", "Page 1 of 1").doesNotContain(theirs.regNo());
+        assertThat(text).as("the trips of the overview").containsPattern("TRIPS[\\s\\S]*\\b" + totals.get("trips").asInt() + "\\b");
+        assertThat(totals.get("overspeedCount").asInt()).isPositive();
+        assertThat(text).doesNotContain("No overspeeding in this period.");
+
+        String quiet = pdfText(perform(get("/api/v1/reports/pdf?" + period()), other.adminToken()));
+        assertThat(quiet).contains(theirs.regNo(), "No driving was recorded in this period.").doesNotContain(fleet.regNo());
+
+        assertThat(pdfText(perform(get("/api/v1/reports/pdf"), newUserToken(mine, "VIEWER")))).as("read-only users, default period")
+                .contains(fleet.regNo());
+        assertThat(status(perform(get("/api/v1/reports/pdf"), null))).isEqualTo(401);
+        assertThat(status(perform(get("/api/v1/reports/pdf"), platformToken()))).as("staff have no client").isEqualTo(403);
+        assertThat(status(perform(get("/api/v1/reports/pdf?from=2026-03-10&to=2026-03-01"), mine.adminToken()))).isEqualTo(400);
     }
 
     @Test

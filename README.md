@@ -4,7 +4,8 @@ Fleet tracking as a service for client fleets in Zimbabwe. Teltonika FMC920 and 
 gateway; the application stores every record, derives trips and events (overspeed, harsh driving, driver tags,
 unplugged and silent trackers), and shows each client its own vehicles, drivers, trips and events. Clients name their
 own sites (depots, customers, borders) and get arrivals and departures; reports add a period up by day, vehicle,
-driver and site, with CSV files and an optional AI-written summary. Clients never see each other's data.
+driver and site, with CSV files, a PDF of the whole report and an optional AI-written summary. Clients never see
+each other's data.
 
 The phased plan, decisions and results are in `progress.md` (kept next to this repository's folder). The user
 interface started from the Fourth Pillar design; its visual language is described in `frontend.md`.
