@@ -182,8 +182,12 @@ class AuthTest extends IntegrationTest {
         Admin second = secondAdmin(tenant);
         assertThat(status(perform(post("/api/v1/me/password"), second.token(),
                 Map.of("currentPassword", "not-my-password", "newPassword", "my-new-password-123")))).isEqualTo(400);
-        assertThat(status(perform(post("/api/v1/me/password"), second.token(),
-                Map.of("currentPassword", "second-admin-password", "newPassword", "short")))).isEqualTo(400);
+        MvcResult tooShort = perform(post("/api/v1/me/password"), second.token(),
+                Map.of("currentPassword", "second-admin-password", "newPassword", "short-pw"));
+        assertThat(status(tooShort)).isEqualTo(400);
+        // The answer names the field and its rule, and does not repeat what was sent.
+        assertThat(json.readTree(tooShort.getResponse().getContentAsString()).get("detail").asText())
+                .startsWith("Not accepted: newPassword ").contains("12").doesNotContain("short-pw");
         assertThat(status(perform(post("/api/v1/me/password"), second.token(),
                 Map.of("currentPassword", "second-admin-password", "newPassword", "my-new-password-123")))).isEqualTo(204);
         assertThat(status(perform(get("/api/v1/me"), second.token()))).as("old session ended").isEqualTo(401);

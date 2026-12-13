@@ -269,6 +269,17 @@ export type TrackerCommand = {
   note: string | null;
 };
 
+/** One stretch of a tracker's life: with which client, on which vehicle. Oldest first from the server. */
+export type DeviceAssignment = {
+  id: number;
+  tenantId: number;
+  vehicleId: number | null;
+  /** Null for the stock entry a tracker starts with. */
+  validFrom: string | null;
+  /** Null for the assignment in force. */
+  validTo: string | null;
+};
+
 export type CommandList = {
   /** online, offline, unknown (no data for a while) or unavailable */
   connection: string;

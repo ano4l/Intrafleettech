@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { LogIn } from 'lucide-react';
-import { ApiError, login } from '../../api/client';
+import { ApiError, getSignInNotice, login } from '../../api/client';
 import { ErrorLine, Field } from '../../components/ModulePrimitives';
 
 export function Login() {
@@ -8,6 +8,7 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const notice = getSignInNotice();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,6 +36,7 @@ export function Login() {
       <Field label="Password">
         <input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)}/>
       </Field>
+      {notice && !error && <p className="form-ok" role="status">{notice}</p>}
       <ErrorLine message={error}/>
       <button className="primary wide-button" type="submit" disabled={busy}><LogIn/> {busy ? 'Signing in…' : 'Sign in'}</button>
     </form>

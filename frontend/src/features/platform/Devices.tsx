@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { api } from '../../api/client';
-import type { ClientVehicle, Device, Diagnostics, Tenant } from '../../api/types';
+import type { ClientVehicle, Device, DeviceAssignment, Diagnostics, Tenant } from '../../api/types';
 import type { Navigate } from '../../app/App';
 import { useAction, useLoad, useNow } from '../../app/state';
 import { DataTable, Dialog, ErrorLine, Field, KeyValues, Loaded, Notice, PageHeader, StatusPill, WorkspacePanel, type Tone } from '../../components/ModulePrimitives';
@@ -82,13 +82,19 @@ function DeviceDetail({ device, tenants, tenantName, onChanged }: { device: Devi
   const [assigning, setAssigning] = useState(false);
   const [ignitionSource, setIgnitionSource] = useState(device.ignitionSource);
   const [offlineAfter, setOfflineAfter] = useState(device.offlineAfterS?.toString() ?? '');
+  const [settingsSaved, setSettingsSaved] = useState(false);
   const action = useAction();
+  const settings = useAction();
   const post = (step: string, question?: string) => async () => {
     if (question && !confirm(question)) return;
     if (await action.run(() => api.post(`${base}/${step}`))) onChanged();
   };
   const saveSettings = async () => {
-    if (await action.run(() => api.put(`${base}/settings`, { ignitionSource, offlineAfterS: offlineAfter ? Number(offlineAfter) : null }))) onChanged();
+    setSettingsSaved(false);
+    if (await settings.run(() => api.put(`${base}/settings`, { ignitionSource, offlineAfterS: offlineAfter ? Number(offlineAfter) : null }))) {
+      setSettingsSaved(true);
+      onChanged();
+    }
   };
 
   return <><section className="module-layout">
@@ -136,23 +142,55 @@ function DeviceDetail({ device, tenants, tenantName, onChanged }: { device: Devi
         <div className="panel-body">
           <div className="form-grid single">
             <Field label="Ignition comes from" hint="Movement: for trackers wired without an ignition line">
-              <select value={ignitionSource} onChange={event => setIgnitionSource(event.target.value as Device['ignitionSource'])}>
+              <select value={ignitionSource} onChange={event => { setSettingsSaved(false); setIgnitionSource(event.target.value as Device['ignitionSource']); }}>
                 <option value="AUTO">Automatic</option><option value="IGNITION">Ignition wire</option><option value="MOVEMENT">Movement sensor</option>
               </select>
             </Field>
             <Field label="Offline after silence of (s)" hint={`Empty uses the default (${formatDuration(7320)}).`}>
-              <input type="number" min={60} max={2592000} value={offlineAfter} onChange={event => setOfflineAfter(event.target.value)}/>
+              <input type="number" min={60} max={2592000} value={offlineAfter} onChange={event => { setSettingsSaved(false); setOfflineAfter(event.target.value); }}/>
             </Field>
           </div>
-          <button className="secondary-button" disabled={action.busy} onClick={() => void saveSettings()}>Save settings</button>
+          <ErrorLine message={settings.error}/>
+          {settingsSaved && <p className="form-ok" role="status">Saved.</p>}
+          <button className="secondary-button" disabled={settings.busy} onClick={() => void saveSettings()}>{settings.busy ? 'Saving…' : 'Save settings'}</button>
         </div>
       </WorkspacePanel>
     </aside>
     {assigning && <AssignForm device={device} tenants={tenants} onClose={() => setAssigning(false)} onSaved={() => { setAssigning(false); onChanged(); }}/>}
   </section>
+  <AssignmentHistory device={device} tenants={tenants}/>
   <TrackerCommands device={device}/>
   <TrackerBenchReport device={device}/>
   </>;
+}
+
+/**
+ * Where the tracker has been: every client and vehicle it was assigned to, newest first. Records are stamped with
+ * the assignment in force at their own time, so this is also who owns which stretch of its history.
+ */
+function AssignmentHistory({ device, tenants }: { device: Device; tenants: Tenant[] }) {
+  const history = useLoad(async () => {
+    const assignments = await api.get<DeviceAssignment[]>(`/platform/devices/${device.id}/assignments`);
+    // Registration numbers come from each client's vehicle list; one read per client that had it on a vehicle.
+    const clients = [...new Set(assignments.filter(item => item.vehicleId != null).map(item => item.tenantId))];
+    const lists = await Promise.all(clients.map(id => api.get<ClientVehicle[]>(`/platform/tenants/${id}/vehicles`).catch(() => [] as ClientVehicle[])));
+    const regNo = new Map(lists.flat().map(vehicle => [vehicle.id, vehicle.regNo + (vehicle.archivedAt ? ' (archived)' : '')]));
+    return { assignments: assignments.slice().reverse(), regNo };
+  }, [device.id, device.tenantId, device.vehicleId, device.status]);
+  const tenant = (id: number) => tenants.find(item => item.id === id);
+
+  return <WorkspacePanel eyebrow="HISTORY" title="Where it has been" meta="Each record belongs to the client and vehicle that had the tracker at the record's own time">
+    <Loaded state={history}>{data => <DataTable label="Assignment history of this tracker" headers={['From', 'Until', 'Client', 'Vehicle']}
+      rows={data.assignments.map(item => ({
+        id: item.id,
+        cells: [
+          <span className="nowrap">{item.validFrom ? formatDateTime(item.validFrom) : 'When it was added'}</span>,
+          item.validTo ? <span className="nowrap">{formatDateTime(item.validTo)}</span> : <StatusPill tone={device.status === 'RETIRED' ? 'neutral' : 'healthy'}>Now</StatusPill>,
+          tenant(item.tenantId)?.internal ? <span className="muted">In stock</span> : tenant(item.tenantId)?.name ?? `Client ${item.tenantId}`,
+          item.vehicleId == null ? <span className="muted">Not on a vehicle</span> : <b>{data.regNo.get(item.vehicleId) ?? `Vehicle ${item.vehicleId}`}</b>,
+        ],
+      }))}/>}</Loaded>
+  </WorkspacePanel>;
 }
 
 function AssignForm({ device, tenants, onClose, onSaved }: { device: Device; tenants: Tenant[]; onClose: () => void; onSaved: () => void }) {

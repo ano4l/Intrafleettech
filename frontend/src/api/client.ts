@@ -41,7 +41,12 @@ function setSession(next: Session) {
   listeners.forEach(listener => listener());
 }
 
+/** Why the user is back at the sign-in page, when the application sent them there. Kept until the next sign-in. */
+let signInNotice: string | null = null;
+export const getSignInNotice = () => signInNotice;
+
 function accept(pair: TokenPair) {
+  signInNotice = null;
   accessToken = pair.accessToken;
   accessExpiresAt = Date.parse(pair.accessTokenExpiresAt);
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ refreshToken: pair.refreshToken, user: pair.user } satisfies Stored));
@@ -181,6 +186,16 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   del: <T = void>(path: string) => request<T>('DELETE', path),
 };
+
+/**
+ * Changes the signed-in user's own password. The server ends every session of the user, this one included, so the
+ * user is taken to the sign-in page to sign in with the new password.
+ */
+export async function changePassword(currentPassword: string, newPassword: string) {
+  await api.post('/me/password', { currentPassword, newPassword });
+  signInNotice = 'Password changed. Sign in with the new password.';
+  clear();
+}
 
 /**
  * Saves a file the server produces (a report as CSV). Fetched with the access token in a header and handed to the

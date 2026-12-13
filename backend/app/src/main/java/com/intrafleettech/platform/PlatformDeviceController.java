@@ -107,7 +107,11 @@ public class PlatformDeviceController {
     /** An effectiveFrom further back than this must be confirmed (AssignRequest.confirmLongBackdate). */
     static final Duration MAX_BACKDATE = Duration.ofDays(90);
 
-    public record Assignment(long id, long tenantId, Long vehicleId, String validFrom, OffsetDateTime validTo) {
+    /**
+     * @param validFrom null for the stock entry a tracker starts with (it has no beginning)
+     * @param validTo   null for the assignment in force
+     */
+    public record Assignment(long id, long tenantId, Long vehicleId, OffsetDateTime validFrom, OffsetDateTime validTo) {
     }
 
     private static final String COLUMNS = """
@@ -129,8 +133,8 @@ public class PlatformDeviceController {
     public List<Assignment> assignments(@PathVariable long id) {
         get(id);
         return db.jdbc().sql("""
-                        SELECT id, tenant_id, vehicle_id, valid_from::text AS valid_from, valid_to
-                        FROM device_assignment WHERE device_id = :id ORDER BY valid_from""")
+                        SELECT id, tenant_id, vehicle_id, NULLIF(valid_from, '-infinity') AS valid_from, valid_to
+                        FROM device_assignment WHERE device_id = :id ORDER BY device_assignment.valid_from""")
                 .param("id", id).query(Assignment.class).list();
     }
 

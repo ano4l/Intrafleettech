@@ -109,7 +109,7 @@ export function Dialog({ title, onClose, children, footer }: { title: string; on
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
-  return <dialog ref={ref} className="dialog" onClose={onClose} onClick={event => { if (event.target === ref.current) onClose(); }}>
+  return <dialog ref={ref} className="dialog" aria-label={title} onClose={onClose} onClick={event => { if (event.target === ref.current) onClose(); }}>
     <header><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close"><X/></button></header>
     <div className="dialog-body">{children}</div>
     {footer && <footer>{footer}</footer>}

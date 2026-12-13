@@ -13,7 +13,10 @@ select, textarea { font: inherit; color: inherit; }
 .app nav button.parked:hover { background: transparent; }
 .live-dot.stale, .freshness i.stale { background: var(--amber); box-shadow: none; animation: none; }
 .state-warn { color: var(--amber); }
-.operator .sign-out { margin-left: auto; flex: none; }
+.operator > div:not(.avatar) { min-width: 0; }
+.operator > div:not(.avatar) b, .operator > div:not(.avatar) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.operator .change-password { margin-left: auto; flex: none; }
+.operator .sign-out { flex: none; }
 @media (min-width: 781px) { .app > aside .close { display: none; } }
 .boot { min-height: 100vh; display: grid; place-items: center; }
 
@@ -94,6 +97,7 @@ button.instrument.figure:hover { background: #f7f9fd; }
 .dialog-body { padding: 18px; display: grid; gap: 14px; overflow: auto; }
 .dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-soft); background: #f8f9fb; }
 .dialog > footer .danger-button { margin-right: auto; }
+.dialog-note { margin: 0; }
 
 /* ── Notices (loading, failed, nothing to show) ──────────────────────── */
 .notice { display: grid; justify-items: center; gap: 6px; padding: 34px 18px; text-align: center; color: var(--muted); }
