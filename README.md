@@ -7,8 +7,10 @@ own sites (depots, customers, borders) and get arrivals and departures; reports 
 driver and site, with CSV files, a PDF of the whole report and an optional AI-written summary. Clients never see
 each other's data.
 
-The phased plan, decisions and results are in `progress.md` (kept next to this repository's folder). The user
-interface started from the Fourth Pillar design; its visual language is described in `frontend.md`.
+`docs/app-guide.md` explains the whole application: how each part works and why, how it scales, what is planned,
+and what to know before changing it. The phased plan, decisions and results are in `progress.md` (kept next to this
+repository's folder). The user interface started from the Fourth Pillar design; its visual language is described in
+`frontend.md`.
 
 ## What is in this repository
 
