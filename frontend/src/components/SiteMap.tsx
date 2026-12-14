@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import L, { type Layer, type Map as LeafletMap } from 'leaflet';
 import type { LiveVehicle, Site, SiteShape } from '../api/types';
+import { STATUS_LABEL } from '../lib/format';
+import { createTruckLayer, watchZoom, type TruckLayer } from './vehicleMarker';
 
 const TILE_URL: string = import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION: string = import.meta.env.VITE_MAP_TILE_ATTRIBUTION
@@ -26,6 +28,7 @@ export function SiteMap({ sites, vehicles, selectedId, onSelect, draft, onPick, 
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layers = useRef<Layer[]>([]);
+  const trucks = useRef<TruckLayer | null>(null);
   const fitted = useRef<string | null>(null);
   const pick = useRef(onPick);
   pick.current = onPick;
@@ -44,10 +47,14 @@ export function SiteMap({ sites, vehicles, selectedId, onSelect, draft, onPick, 
     map.on('click', event => { if (drawing.current) pick.current?.(event.latlng.lat, event.latlng.lng); });
     const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     observer.observe(host.current);
+    watchZoom(map, host.current);
+    // No registration under the trucks here: the sites are what this map is about. It is in the tooltip.
+    trucks.current = createTruckLayer(map, { label: false, tooltip: vehicle => `${vehicle.regNo} · ${STATUS_LABEL[vehicle.status]}` });
     setReady(true);
     return () => {
       observer.disconnect();
       layers.current = [];
+      trucks.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -80,12 +87,6 @@ export function SiteMap({ sites, vehicles, selectedId, onSelect, draft, onPick, 
       if (selected) chosen = bounds;
     }
 
-    for (const vehicle of vehicles) {
-      if (vehicle.lat == null || vehicle.lon == null) continue;
-      add(L.circleMarker([vehicle.lat, vehicle.lon], { radius: 5, color: '#ffffff', weight: 2, fillColor: '#172033', fillOpacity: 1, interactive: !draft })
-        .bindTooltip(vehicle.regNo));
-    }
-
     if (draft) {
       const style = { color: '#a96f08', weight: 3, fillColor: '#a96f08', fillOpacity: 0.16, interactive: false };
       if (draft.shape === 'CIRCLE' && draft.center) {
@@ -112,7 +113,14 @@ export function SiteMap({ sites, vehicles, selectedId, onSelect, draft, onPick, 
       }
     }
     setTimeout(() => map.invalidateSize({ pan: false }), 0);
-  }, [ready, sites, vehicles, selectedId, draft]);
+  }, [ready, sites, selectedId, draft]);
+
+  // The fleet follows the live stream on its own, so an update every few seconds does not draw the sites again.
+  // While a shape is being drawn the trucks let clicks through to the map.
+  const drawingNow = draft != null;
+  useEffect(() => {
+    if (ready) trucks.current?.sync(vehicles, null, !drawingNow);
+  }, [ready, vehicles, drawingNow]);
 
   return <div className={`map real-map site-map ${draft ? 'drawing' : ''}`} aria-label={label}>
     <div ref={host} className="leaflet-host"/>
