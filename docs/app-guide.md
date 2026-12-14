@@ -239,7 +239,7 @@ A command-line program that behaves like a tracker: it opens a TCP connection, s
 java -jar backend/simulator/target/simulator-0.1.0-SNAPSHOT-all.jar --help
 ```
 
-The routes are straight-line approximations of the roads, which is enough for testing.
+The routes follow the real roads: each is the road geometry from OpenStreetMap (© OpenStreetMap contributors, ODbL), thinned to stay within 4 m of the road, 700 to 1,300 points a route. `--route` also takes any GeoJSON file with a LineString, for a corridor that is not bundled.
 
 ### 4.3 Backend module `app`, package by package
 

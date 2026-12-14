@@ -71,7 +71,9 @@ class ScenarioGeneratorTest {
         AvlRecord first = records.get(0);
         AvlRecord last = records.get(records.size() - 1);
         assertThat(io(last, 16) - io(first, 16)).isBetween((long) (ROUTE.lengthMeters() - 1_000), (long) (ROUTE.lengthMeters() + 1_000));
-        assertThat(last.latitudeDegrees()).isCloseTo(-22.2167, org.assertj.core.api.Assertions.within(1e-6));
+        Route.Point end = ROUTE.at(ROUTE.lengthMeters());
+        assertThat(last.latitudeDegrees()).isCloseTo(end.lat(), org.assertj.core.api.Assertions.within(1e-6));
+        assertThat(last.longitudeDegrees()).isCloseTo(end.lon(), org.assertj.core.api.Assertions.within(1e-6));
     }
 
     @Test
