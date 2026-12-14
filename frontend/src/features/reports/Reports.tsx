@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Sparkles } from 'lucide-react';
+import { Download, FileText, Sparkles } from 'lucide-react';
 import { api, download, query } from '../../api/client';
 import type { Insight, InsightStatus, ReportOverview, ReportTotals } from '../../api/types';
 import type { Navigate } from '../../app/App';
@@ -47,6 +47,8 @@ export function Reports({ onNavigate }: { onNavigate: Navigate }) {
   );
   const files = useAction();
   const save = (table: Table) => files.run(() => download(`/reports/export${query({ table, from, to })}`, `${table}-${from}-to-${to}.csv`));
+  /** The whole report, as it stands for this period, laid out for printing and sending. */
+  const savePdf = () => files.run(() => download(`/reports/pdf${query({ from, to })}`, `fleet-report-${from}-to-${to}.pdf`));
   const csv = (table: Table, label = 'CSV') =>
     <button className="text-button" disabled={files.busy} onClick={() => void save(table)}><Download/> {label}</button>;
   const data = valid ? overview.data : undefined;
@@ -58,7 +60,10 @@ export function Reports({ onNavigate }: { onNavigate: Navigate }) {
       summary={data
         ? <><b>{formatIsoDay(data.from, true)} – {formatIsoDay(data.to, true)}</b> · {count(days, 'day')} · days counted in {data.timezone === 'Africa/Harare' ? ZONE_LABEL : data.timezone}</>
         : 'Loading the report…'}
-      actions={csv('trips', 'All trips (CSV)')} onRefresh={overview.reload} refreshing={overview.loading}/>
+      actions={<>
+        {csv('trips', 'All trips (CSV)')}
+        <button className="primary secondary-button" disabled={files.busy || !valid} onClick={() => void savePdf()}><FileText/> Report (PDF)</button>
+      </>} onRefresh={overview.reload} refreshing={overview.loading}/>
 
     <article className="panel work-panel">
       <div className="module-toolbar filter-bar">

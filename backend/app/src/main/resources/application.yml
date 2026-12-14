@@ -44,7 +44,7 @@ ift:
     api-password: ${TRACCAR_ADMIN_PASSWORD:}
   ingest:
     shared-secret: ${IFT_INGEST_SECRET:}
-    # Forwarded positions written at once (system pool has 10 connections); extra calls get 503 and Traccar retries.
+    # Forwarded positions written at once (system pool has 12 connections); extra calls get 503 and Traccar retries.
     forward-concurrency: 6
     tailer:
       enabled: true

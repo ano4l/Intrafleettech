@@ -65,7 +65,11 @@ export function FleetView({ query, onQueryChange, onNavigate }: { query: string;
 }
 
 /** Add a vehicle, or change one (speed limit and details). The live stream picks the change up within seconds. */
-export function VehicleForm({ vehicle, onClose, onSaved }: { vehicle?: Vehicle; onClose: () => void; onSaved: (vehicle: Vehicle) => void }) {
+export function VehicleForm({ vehicle, onClose, onSaved, onArchived }: {
+  vehicle?: Vehicle; onClose: () => void; onSaved: (vehicle: Vehicle) => void;
+  /** Given when the vehicle may be archived from this dialog. */
+  onArchived?: () => void;
+}) {
   const [form, setForm] = useState({
     regNo: vehicle?.regNo ?? '', name: vehicle?.name ?? '', make: vehicle?.make ?? '', model: vehicle?.model ?? '',
     year: vehicle?.year?.toString() ?? '', speedLimitKmh: vehicle?.speedLimitKmh?.toString() ?? '',
@@ -84,8 +88,14 @@ export function VehicleForm({ vehicle, onClose, onSaved }: { vehicle?: Vehicle; 
       onSaved(saved!);
     }
   };
+  const archive = async () => {
+    if (!vehicle || !confirm(`Archive ${vehicle.regNo}? It leaves the fleet and cannot be brought back; its trips, events and reports are kept. `
+      + 'The registration can be used again for a new vehicle.')) return;
+    if (await action.run(() => api.del(`/vehicles/${vehicle.id}`))) onArchived?.();
+  };
   return <Dialog title={vehicle ? `Edit ${vehicle.regNo}` : 'Add vehicle'} onClose={onClose}
-    footer={<><button className="secondary-button" onClick={onClose}>Cancel</button>
+    footer={<>{vehicle && onArchived && <button className="secondary-button danger-button" disabled={action.busy} onClick={() => void archive()}>Archive vehicle</button>}
+      <button className="secondary-button" onClick={onClose}>Cancel</button>
       <button className="primary secondary-button" disabled={action.busy || !form.regNo.trim()} onClick={() => void save()}>{action.busy ? 'Saving…' : 'Save'}</button></>}>
     <div className="form-grid">
       <Field label="Registration number"><input value={form.regNo} maxLength={20} onChange={set('regNo')} autoFocus/></Field>

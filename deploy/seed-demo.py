@@ -2,11 +2,12 @@
 """Sets up the Phase 4 demonstration on a development stack: two clients, each with users, vehicles, trackers,
 drivers and driver tags, so that the simulator can drive their trucks and each client's screens can be checked.
 
-    python deploy/seed-demo.py [--api http://localhost:8080]
+    python deploy/seed-demo.py [--api http://localhost:8080] [--env-file deploy/.env] [--out deploy/.env.demo]
 
 Reads the first administrator from deploy/.env, creates everything through the API (nothing is written to the
 database directly), and writes the passwords it generated to deploy/.env.demo (ignored by git). It refuses to run
-twice against the same stack. For development only: never run it against a production system.
+twice against the same stack. For development only: never run it against a production system. The browser tests
+seed their own throwaway stack with it, from another secrets file (--env-file, --out).
 
 Then drive the trucks (the script prints these commands with the right IMEIs):
 
@@ -88,14 +89,18 @@ def main():
     parser.add_argument("--api", default="http://localhost:8080", help="where the application listens")
     parser.add_argument("--backdate-days", type=int, default=2,
                         help="trackers belong to their client from this many days ago, so simulated history counts")
+    parser.add_argument("--env-file", type=pathlib.Path, default=HERE / ".env",
+                        help="the stack's secrets file, for the first administrator's sign-in")
+    parser.add_argument("--out", type=pathlib.Path, default=HERE / ".env.demo",
+                        help="where the demonstration sign-ins are written (keep the name .env.*: ignored by git)")
     args = parser.parse_args()
 
-    out = HERE / ".env.demo"
+    out = args.out
     if out.exists():
-        sys.exit("deploy/.env.demo exists: this stack is already seeded.")
-    env_file = HERE / ".env"
+        sys.exit(f"{out} exists: this stack is already seeded.")
+    env_file = args.env_file
     if not env_file.exists():
-        sys.exit("deploy/.env is missing: create it with deploy/new-env.ps1 (or new-env.sh) first.")
+        sys.exit(f"{env_file} is missing: create it with deploy/new-env.ps1 (or new-env.sh) first.")
     env = read_env(env_file)
 
     staff = Api(args.api)
@@ -130,7 +135,7 @@ def main():
         print(f"Created {client['name']}: {len(client['vehicles'])} vehicles, {len(client['drivers'])} drivers")
 
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("Sign-ins are in deploy/.env.demo.\n\nDrive the trucks (one command each; add --speedup 30 --interval 30 to watch them move):")
+    print(f"Sign-ins are in {out}.\n\nDrive the trucks (one command each; add --speedup 30 --interval 30 to watch them move):")
     for command in commands:
         print("  java -jar backend/simulator/target/simulator-0.1.0-SNAPSHOT-all.jar " + command)
 

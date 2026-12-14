@@ -13,7 +13,10 @@ select, textarea { font: inherit; color: inherit; }
 .app nav button.parked:hover { background: transparent; }
 .live-dot.stale, .freshness i.stale { background: var(--amber); box-shadow: none; animation: none; }
 .state-warn { color: var(--amber); }
-.operator .sign-out { margin-left: auto; flex: none; }
+.operator > div:not(.avatar) { min-width: 0; }
+.operator > div:not(.avatar) b, .operator > div:not(.avatar) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.operator .change-password { margin-left: auto; flex: none; }
+.operator .sign-out { flex: none; }
 @media (min-width: 781px) { .app > aside .close { display: none; } }
 .boot { min-height: 100vh; display: grid; place-items: center; }
 
@@ -94,6 +97,7 @@ button.instrument.figure:hover { background: #f7f9fd; }
 .dialog-body { padding: 18px; display: grid; gap: 14px; overflow: auto; }
 .dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-soft); background: #f8f9fb; }
 .dialog > footer .danger-button { margin-right: auto; }
+.dialog-note { margin: 0; }
 
 /* ── Notices (loading, failed, nothing to show) ──────────────────────── */
 .notice { display: grid; justify-items: center; gap: 6px; padding: 34px 18px; text-align: center; color: var(--muted); }
@@ -132,9 +136,47 @@ button.event-main:hover b { color: var(--blue); }
 .leaflet-container svg.leaflet-zoom-animated { width: auto; height: auto; stroke-width: initial; overflow: visible; }
 
 /* ── Map markers by state ────────────────────────────────────────────── */
-.map-vehicle-marker.still { background: #fff; color: var(--ink); border-color: #b9c3d2; }
-.map-vehicle-marker.still i { color: var(--muted); }
-.map-vehicle-marker i { display: inline-block; }
+/* A vehicle is a small truck seen from above, in its status colour and turned to its course; the registration sits
+   under it and stays upright. The svg sizes are set here because the base stylesheet sizes every svg as an icon. */
+.map-truck { position: relative; display: block; width: 34px; height: 34px; color: #5d6b82; }
+.map-truck.moving { color: var(--blue); }
+.map-truck.idling { color: var(--amber); }
+.map-truck.parked { color: var(--green); }
+.map-truck.offline { color: var(--coral); }
+.map-truck-body { position: absolute; inset: 0; display: grid; place-items: center; filter: drop-shadow(0 1px 1.5px #17203399);
+  transition: transform .12s ease-out; }
+.map-truck svg { width: 15px; height: 32px; stroke-width: 1.5; overflow: visible; transition: transform .5s ease-out; }
+.map-truck-heading { display: none; }
+.map-truck.moving .map-truck-heading { display: inline; }
+.map-truck > b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: -1px; padding: 0 5px;
+  border: 1px solid #cbd3df; border-radius: 4px; background: #fffffff2; color: var(--ink); white-space: nowrap;
+  font: 700 9px/15px "IBM Plex Mono", monospace; box-shadow: 0 1px 3px #17203326; }
+.map-truck.offline > b { border-color: #ecb4bd; color: #a83245; }
+.map-truck.selected > b { border-color: var(--ink); background: var(--ink); color: #fff; }
+.map-truck.selected::before { content: ""; position: absolute; inset: -4px; border: 2px solid var(--blue); border-radius: 50%; background: #244fc71f; }
+.leaflet-vehicle-shell.leaflet-interactive:hover .map-truck-body { transform: scale(1.18); }
+.leaflet-vehicle-shell.leaflet-interactive:hover .map-truck > b { border-color: var(--ink); }
+.leaflet-vehicle-shell:focus-visible { outline: none; }
+.leaflet-vehicle-shell:focus-visible .map-truck::before { content: ""; position: absolute; inset: -4px; border: 2px solid var(--ink); border-radius: 50%; background: none; }
+/* A truck glides from one reported position to the next and turns to its new course (the base stylesheet switches
+   both off for reduced motion). Not while the map zooms: see watchZoom(). */
+.leaflet-host.glide .leaflet-vehicle-shell { transition: transform .8s linear; }
+/* Seen from far away the trucks shrink and the registrations go: they would cover each other and the country. */
+.leaflet-host.far .map-truck svg { width: 12px; height: 26px; }
+.leaflet-host.far .map-truck > b { display: none; }
+@media (max-width: 700px) { .map-truck > b { display: none; } }
+
+/* The key to the colours. Each swatch is the outline of a truck's trailer, so it reads as "trucks this colour". */
+.map-key { position: absolute; left: 10px; bottom: 10px; z-index: 700; display: flex; gap: 11px; margin: 0; padding: 4px 9px; list-style: none;
+  border: 1px solid #cbd3df; border-radius: 6px; background: #fffffff2; box-shadow: 0 1px 4px #1720331f;
+  font-size: 10.5px; font-weight: 600; color: var(--ink-2); pointer-events: none; }
+.map-key li { display: flex; align-items: center; gap: 5px; }
+.map-key i { width: 7px; height: 12px; border-radius: 2px; background: #5d6b82; }
+.map-key i.moving { background: var(--blue); }
+.map-key i.idling { background: var(--amber); }
+.map-key i.parked { background: var(--green); }
+.map-key i.offline { background: var(--coral); }
+@media (max-width: 700px) { .map-key { gap: 8px; padding: 3px 6px; font-size: 9.5px; } }
 .leaflet-popup-content strong { display: block; margin-bottom: 2px; }
 
 /* ── Sign-in ─────────────────────────────────────────────────────────── */

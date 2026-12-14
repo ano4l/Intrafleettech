@@ -14,7 +14,8 @@ import java.util.List;
 
 /**
  * A polyline of WGS84 points that a simulated vehicle drives along. Distances use the haversine formula;
- * positions between vertices are interpolated linearly (segments are short, at most ~40 km in the fixtures).
+ * positions between vertices are interpolated linearly (segments are short: the bundled routes follow the road,
+ * with a vertex wherever it bends by more than about 4 m, so the longest straight is under 10 km).
  *
  * <p>Immutable and thread-safe.
  */

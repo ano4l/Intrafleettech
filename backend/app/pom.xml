@@ -53,6 +53,18 @@
             <artifactId>anthropic-java</artifactId>
             <version>3.16.0</version>
         </dependency>
+        <!-- PDF version of a report (ReportPdf). Spring already provides the commons-logging API. -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>

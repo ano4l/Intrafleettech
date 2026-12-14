@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Bell, Building2, ChartNoAxesCombined, ChevronRight, FileText, Fuel, LayoutDashboard, LogOut, MapPin, Menu, Radio, Route, Search,
+  Bell, Building2, ChartNoAxesCombined, ChevronRight, FileText, Fuel, KeyRound, LayoutDashboard, LogOut, MapPin, Menu, Radio, Route, Search,
   Sparkles, TriangleAlert, Truck, UserCog, Users, Wrench, X,
 } from 'lucide-react';
 import type { Page } from '../app/App';
@@ -8,6 +8,7 @@ import { logout } from '../api/client';
 import type { Role, User } from '../api/types';
 import { useLive, useNow } from '../app/state';
 import { formatAgo, initials } from '../lib/format';
+import { PasswordForm } from '../features/auth/PasswordForm';
 import { AlertsMenu } from './AlertsMenu';
 import { StatusStrip } from './ControlCenter';
 
@@ -45,6 +46,7 @@ export function Shell({ user, page, title, onNavigate, onSearch, children }: {
   user: User; page: Page; title?: string; onNavigate: (page: Page, id?: number) => void; onSearch: (value: string) => void; children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const live = useLive();
   const now = useNow(10_000);
   const staff = user.role === 'PLATFORM_ADMIN';
@@ -91,7 +93,8 @@ export function Shell({ user, page, title, onNavigate, onSearch, children }: {
       </div>}
       <div className="operator">
         <div className="avatar">{initials(user.displayName)}</div>
-        <div><b>{user.displayName}</b><small>{roleLabel[user.role]}</small></div>
+        <div title={user.displayName}><b>{user.displayName}</b><small>{roleLabel[user.role]}</small></div>
+        <button className="icon-button change-password" onClick={() => { setDrawerOpen(false); setChangingPassword(true); }} aria-label="Change your password" title="Change your password"><KeyRound/></button>
         <button className="icon-button sign-out" onClick={() => void logout()} aria-label="Sign out" title="Sign out"><LogOut/></button>
       </div>
     </aside>
@@ -111,5 +114,6 @@ export function Shell({ user, page, title, onNavigate, onSearch, children }: {
       </header>
       {children}
     </main>
+    {changingPassword && <PasswordForm onClose={() => setChangingPassword(false)}/>}
   </div>;
 }

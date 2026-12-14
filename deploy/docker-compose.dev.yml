@@ -2,6 +2,8 @@
 #   deploy/new-env.ps1 -AdminEmail you@your-domain   (or new-env.sh; writes deploy/.env with random secrets)
 #   docker compose -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d
 # Run the app from the backend folder (see README), or add "--profile app" to run it in a container too.
+# The browser tests start a second, throwaway copy of this stack under another project name and other host ports
+# (frontend/e2e/stack.mjs); every host port is therefore a variable.
 name: intrafleettech-dev
 
 services:
@@ -45,8 +47,8 @@ services:
       - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
       - traccar-logs:/opt/traccar/logs
     ports:
-      - "5027:5027"
-      - "127.0.0.1:8082:8082"
+      - "${IFT_TRACKER_PORT:-5027}:5027"
+      - "127.0.0.1:${IFT_TRACCAR_WEB_PORT:-8082}:8082"
 
   app:
     profiles: ["app"]

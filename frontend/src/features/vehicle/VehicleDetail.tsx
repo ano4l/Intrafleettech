@@ -126,7 +126,8 @@ export function VehicleDetail({ vehicleId, onNavigate }: { vehicleId: number; on
         }))}/>}</Loaded>
     </WorkspacePanel>
 
-    {editing && record.data && <VehicleForm vehicle={record.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); record.reload(); }}/>}
+    {editing && record.data && <VehicleForm vehicle={record.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); record.reload(); }}
+      onArchived={() => { setEditing(false); onNavigate('vehicles'); }}/>}
   </div>;
 }
 

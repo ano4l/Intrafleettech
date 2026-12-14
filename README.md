@@ -4,10 +4,13 @@ Fleet tracking as a service for client fleets in Zimbabwe. Teltonika FMC920 and 
 gateway; the application stores every record, derives trips and events (overspeed, harsh driving, driver tags,
 unplugged and silent trackers), and shows each client its own vehicles, drivers, trips and events. Clients name their
 own sites (depots, customers, borders) and get arrivals and departures; reports add a period up by day, vehicle,
-driver and site, with CSV files and an optional AI-written summary. Clients never see each other's data.
+driver and site, with CSV files, a PDF of the whole report and an optional AI-written summary. Clients never see
+each other's data.
 
-The phased plan, decisions and results are in `progress.md` (kept next to this repository's folder). The user
-interface started from the Fourth Pillar design; its visual language is described in `frontend.md`.
+`docs/app-guide.md` explains the whole application: how each part works and why, how it scales, what is planned,
+and what to know before changing it. The phased plan, decisions and results are in `progress.md` (kept next to this
+repository's folder). The user interface started from the Fourth Pillar design; its visual language is described in
+`frontend.md`.
 
 ## What is in this repository
 
@@ -82,6 +85,27 @@ npm run build
 ```
 
 `mvn verify` starts PostgreSQL and Traccar in containers (Testcontainers), so Docker must be running.
+
+### Browser tests
+
+The built frontend in a real browser (Playwright) against a throwaway copy of the whole stack: its own database,
+Traccar and application in containers, under its own project name and ports, with its own generated sign-ins. It
+never touches the development stack or `deploy/.env`.
+
+```powershell
+Set-Location frontend
+npx playwright install chromium   # once
+npm run e2e:up                    # builds and starts the stack, adds the two demonstration clients
+npm run e2e                       # builds the frontend, serves it and runs the tests
+npm run e2e:down                  # removes the stack and its data
+```
+
+`e2e/smoke.spec.ts` is the client side (sign-in, the fleet loads, another client's vehicle is "not found");
+`e2e/staff.spec.ts` walks through setting a client up: client, vehicle, user, rules, a tracker from stock onto the
+vehicle, a command, retiring it, and the new administrator archiving the vehicle and changing their password. Set
+`IFT_E2E_SHOTS` to a folder to keep a picture of each screen on the way. The stack uses ports 8091 (API), 5439,
+5037 and 8092, and the tests serve the frontend on 4174; move them with `IFT_E2E_APP_PORT`, `IFT_E2E_PG_PORT`,
+`IFT_E2E_TRACKER_PORT`, `IFT_E2E_TRACCAR_PORT` and `IFT_E2E_WEB_PORT` before `e2e:up`. CI runs the same three commands (job `browser`).
 
 ## Frontend settings
 

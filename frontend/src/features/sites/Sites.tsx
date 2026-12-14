@@ -95,7 +95,7 @@ export function Sites({ selectedId, onNavigate }: { selectedId?: number; onNavig
 
     <section className="module-layout">
       <WorkspacePanel className="module-primary" eyebrow="MAP" title={editor ? (editor.id == null ? 'Drawing a new site' : `Changing ${editor.name}`) : 'Your sites and the fleet'}
-        meta={editor ? 'Other sites are shown faded' : 'Dark dots are the last position of each vehicle'}>
+        meta={editor ? 'Other sites are shown faded' : 'Each truck is a vehicle at its last position, in the colour of its status'}>
         <SiteMap label="Map of sites" sites={sites.data ?? []} vehicles={live.vehicles} selectedId={editor ? editor.id : selected?.id ?? null}
           onSelect={id => onNavigate('sites', id)} draft={editor?.draft ?? null} onPick={pick}/>
         <Loaded state={sites}>{list => <DataTable label="Sites" selected={selected?.id ?? null}
